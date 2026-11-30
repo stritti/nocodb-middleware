@@ -144,6 +144,30 @@ describe('PermissionsService', () => {
       ]);
     });
 
+    it('treats only checked NocoDB values as granted actions', async () => {
+      const nocodb = createNocoDB({
+        users: [alice],
+        user_roles: [{ id: 1, user_id: 1, role_id: 10 }],
+        roles: [{ id: 10, role_name: 'viewer' }],
+        table_permissions: [
+          {
+            role_id: 10,
+            table_name: 'customers',
+            can_read: 1,
+            can_create: 0,
+            can_update: '0',
+            can_delete: 'false',
+          },
+        ],
+      });
+
+      const result = await serviceFor(nocodb).getUserPermissions(1);
+
+      expect([...result.permissions.get('customers')!]).toEqual([
+        CrudAction.READ,
+      ]);
+    });
+
     it('returns no permissions when all assigned roles were deleted', async () => {
       const nocodb = createNocoDB({
         users: [alice],

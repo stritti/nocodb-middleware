@@ -34,6 +34,7 @@ That distinction matters for security. A browser-only SPA should not be told to 
 ## Features
 
 - Type-safe repository pattern for NocoDB access
+- Configuration-only public read resources with explicit field mappings, filters and anonymous read grants stored in NocoDB
 - JWT authentication with Passport
 - Role-based access control for table-level CRUD operations
 - Request context middleware
@@ -112,6 +113,21 @@ API info endpoint:
 ```text
 http://localhost:3000/api
 ```
+
+### Configure public reads
+
+Public resources use `GET /api/public/:resource` and
+`GET /api/public/:resource/:id`. Define resources, field mappings and allowed
+filters in the internal NocoDB tables `api_resources`, `api_resource_fields`
+and `api_resource_filters`. Grant the `anonymous` role read access to each
+target table separately in `table_permissions`.
+
+Startup creates empty configuration tables but does not publish application
+data. New resources require configuration records only, not application-specific
+environment variables, plugins or a middleware rebuild. See
+[the configuration reference](docs/api.md#konfigurierbare-öffentliche-ressourcen)
+for the schema, validation rules and an example. JWTs and NocoDB API tokens are
+not required from public clients.
 
 ### 5. Call a protected endpoint
 

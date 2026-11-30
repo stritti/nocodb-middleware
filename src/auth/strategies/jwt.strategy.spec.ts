@@ -140,5 +140,35 @@ describe('JwtStrategy', () => {
 
       expect(result.scope).toEqual(['roles:read']);
     });
+
+    it.each([false, 0, 'yes'])(
+      'rejects a local user whose is_active value is %p',
+      async (isActive) => {
+        mockNocoDBService.read.mockResolvedValueOnce({
+          id: 1,
+          username: 'testuser',
+          is_active: isActive,
+        });
+
+        await expect(strategy.validate({ sub: 1 })).rejects.toThrow(
+          'User is inactive or missing',
+        );
+      },
+    );
+
+    it.each([1, null])(
+      'accepts a local user whose is_active value is %p',
+      async (isActive) => {
+        mockNocoDBService.read.mockResolvedValueOnce({
+          id: 1,
+          username: 'testuser',
+          is_active: isActive,
+        });
+
+        await expect(strategy.validate({ sub: 1 })).resolves.toMatchObject({
+          userId: 1,
+        });
+      },
+    );
   });
 });

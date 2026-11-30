@@ -113,7 +113,10 @@ atomar. Ein fehlgeschlagenes Neuladen verwendet keinen abgelaufenen Snapshot.
 
 Die Berechtigung der existierenden, eindeutigen Rolle `anonymous` wird dagegen
 **vor jeder Anfrage frisch geprüft, auch vor Antwort-Cache-Treffern**.
-Fehlende Rolle oder fehlendes boolesches `can_read=true` bedeutet keine Freigabe.
+Fehlende Rolle oder nicht angehaktes `can_read` bedeutet keine Freigabe.
+Checkbox-Felder (`enabled`, `required`, `can_*`) gelten nur als gesetzt, wenn
+NocoDB `true` oder – je nach Datenbank-Backend, z. B. SQLite/MySQL – `1` liefert;
+andere Werte wie Strings werden nicht als Freigabe gewertet.
 Doppelte Rollen oder Berechtigungseinträge werden nicht zusammengeführt, sondern
 abgewiesen. Ein Rechteentzug wirkt auf nachfolgende erfolgreich geprüfte
 Anfragen; bereits laufende Anfragen werden nicht nachträglich abgebrochen.
@@ -134,6 +137,8 @@ autorisierungsabhängige Server-Cache darf die Nutzdaten wiederverwenden.
 - 403: keine anonyme Lesefreigabe.
 - 404: unbekannte/deaktivierte Ressource oder fehlender Datensatz.
 - 503: ungültige/nicht verfügbare Ressourcen- oder Berechtigungsdaten.
+- 502: ungültige NocoDB-Zaehlauskunft; fehlende, negative oder nicht ganzzahlige
+  Gesamtzahlen werden nicht als leere Tabelle ausgegeben.
 
 Die globale Rate-Begrenzung gilt weiterhin. `CORS_ORIGINS` auf die tatsächliche
 Frontend-Origin setzen; CORS ist keine Zugriffskontrolle für andere HTTP-Clients.

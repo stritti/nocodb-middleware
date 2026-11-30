@@ -3,7 +3,7 @@ import { NocoDBService } from '../nocodb/nocodb.service';
 import { andFilters, filterEq, filterIn } from '../nocodb/nocodb-filter.util';
 import { CrudAction } from './enums/crud-action.enum';
 import { UserPermissions } from './interfaces/permission.interface';
-import { extractNumericId } from '../common/utils/nocodb-utils';
+import { extractNumericId, parseCheckbox } from '../common/utils/nocodb-utils';
 import { SYSTEM_TABLE_NAMES } from '../common/system-table-names';
 
 /** In-memory permission cache TTL (5 minutes). */
@@ -54,7 +54,7 @@ export class PermissionsService {
     });
     if (permissions.list.length > 1)
       throw new Error('Ambiguous anonymous permissions');
-    return permissions.list[0]?.can_read === true;
+    return parseCheckbox(permissions.list[0]?.can_read) === true;
   }
 
   /**
@@ -155,10 +155,13 @@ export class PermissionsService {
 
         const actions = permissionsMap.get(tableName)!;
 
-        if (perm.can_create) actions.add(CrudAction.CREATE);
-        if (perm.can_read) actions.add(CrudAction.READ);
-        if (perm.can_update) actions.add(CrudAction.UPDATE);
-        if (perm.can_delete) actions.add(CrudAction.DELETE);
+        if (parseCheckbox(perm.can_create) === true)
+          actions.add(CrudAction.CREATE);
+        if (parseCheckbox(perm.can_read) === true) actions.add(CrudAction.READ);
+        if (parseCheckbox(perm.can_update) === true)
+          actions.add(CrudAction.UPDATE);
+        if (parseCheckbox(perm.can_delete) === true)
+          actions.add(CrudAction.DELETE);
       }
 
       const userPermissions: UserPermissions = {

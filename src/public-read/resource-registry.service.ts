@@ -10,6 +10,7 @@ import { INTERNAL_TABLE_NAMES, isInternalTable } from '../nocodb/system-tables';
 import { isValidTableName } from '../common/validation/table-name';
 import { SYSTEM_TABLE_NAMES } from '../common/system-table-names';
 import { filterEq } from '../nocodb/nocodb-filter.util';
+import { parseCheckbox } from '../common/utils/nocodb-utils';
 
 export interface ResourceField {
   source: string;
@@ -151,7 +152,7 @@ export class ResourceRegistryService {
     }
     const resources = new Map<string, ConfiguredResource>();
     for (const definition of definitions) {
-      if (definition.enabled !== true) continue;
+      if (parseCheckbox(definition.enabled) !== true) continue;
       const tableName = this.text(definition.table_name);
       if (!isValidTableName(tableName) || INTERNAL_TABLE_NAMES.has(tableName))
         throw new Error('Invalid resource table');
@@ -211,12 +212,12 @@ export class ResourceRegistryService {
             if (value !== value.trim()) throw new Error('Invalid filter value');
             filterEq(source, value);
           }
-          if (row.required != null && typeof row.required !== 'boolean')
-            throw new Error('Invalid required flag');
+          const required = parseCheckbox(row.required);
+          if (required === undefined) throw new Error('Invalid required flag');
           return {
             parameter: this.key(row.query_param, ['page', 'take']),
             source,
-            required: row.required === true,
+            required,
             values: strings,
           };
         });

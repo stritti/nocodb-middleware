@@ -460,8 +460,8 @@ describe('Public application reads (HTTP)', () => {
       .expect('Cache-Control', 'no-store');
   });
 
-  it.each([undefined, false, 'true', 1])(
-    'requires an explicit boolean anonymous grant (%s)',
+  it.each([undefined, false, 0, 'true', '1'])(
+    'requires an explicit checked anonymous grant (%s)',
     async (grant) => {
       records.table_permissions[3].can_read = grant;
       await request(app.getHttpServer())
@@ -469,6 +469,24 @@ describe('Public application reads (HTTP)', () => {
         .expect(403);
     },
   );
+
+  it('accepts NocoDB 0/1 checkbox values for enabled, required and can_read', async () => {
+    records.api_resources[2].enabled = 1;
+    records.api_resource_filters[0].required = 1;
+    records.table_permissions[2].can_read = 1;
+    await request(app.getHttpServer())
+      .get('/api/public/partner-sponsors?type=Sponsor')
+      .expect(200);
+    await request(app.getHttpServer())
+      .get('/api/public/partner-sponsors')
+      .expect(400);
+
+    records.api_resources[2].enabled = 0;
+    clock += 31_000;
+    await request(app.getHttpServer())
+      .get('/api/public/partner-sponsors?type=Sponsor')
+      .expect(404);
+  });
 
   it('does not accept an authorization header instead of an anonymous grant', async () => {
     records.table_permissions = [];
