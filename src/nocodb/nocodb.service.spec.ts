@@ -268,6 +268,37 @@ describe('NocoDBService', () => {
     });
   });
 
+  describe('count', () => {
+    it.each([
+      undefined,
+      null,
+      '',
+      true,
+      -1,
+      1.5,
+      'invalid',
+      '9007199254740992',
+    ])(
+      'rejects an invalid upstream count (%s) instead of reporting an empty table',
+      async (count) => {
+        mockHttpClient.get.mockResolvedValue({ data: { count } });
+
+        await expect(service.count('t1')).rejects.toMatchObject({
+          status: 502,
+        });
+      },
+    );
+
+    it.each([0, '0', 42, '42'])(
+      'preserves valid NocoDB counts (%s)',
+      async (count) => {
+        mockHttpClient.get.mockResolvedValue({ data: { count } });
+
+        await expect(service.count('t1')).resolves.toBe(Number(count));
+      },
+    );
+  });
+
   describe('findOne / exists', () => {
     it('returns the first record or null', async () => {
       mockHttpClient.get

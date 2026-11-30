@@ -620,11 +620,25 @@ export class NocoDBService implements OnModuleInit {
    */
   async count(tableId: string, where?: string): Promise<number> {
     await this.enforceRateLimit();
-    const response = await this.httpClient.get(
+    const response = await this.httpClient.get<{ count?: unknown }>(
       COUNT_PATH(this.baseId, tableId),
       { params: where ? { where } : {} },
     );
-    return Number((response.data as { count?: number }).count ?? 0);
+    const value = response.data?.count;
+    const count =
+      typeof value === 'number'
+        ? value
+        : typeof value === 'string' && /^\d+$/.test(value)
+          ? Number(value)
+          : NaN;
+    if (!Number.isSafeInteger(count) || count < 0) {
+      this.logger.error('Invalid count response from NocoDB');
+      throw new NocoDBException(
+        'Invalid count response from NocoDB',
+        HttpStatus.BAD_GATEWAY,
+      );
+    }
+    return count;
   }
 
   /**

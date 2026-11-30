@@ -119,11 +119,15 @@ Für horizontale Skalierung ist mittelfristig Redis oder ein vergleichbarer zent
 ## Dockerfile-Einordnung
 
 Das vorhandene `Dockerfile` nutzt einen Multi-Stage-Build.
-Das ist für den Einstieg gut.
+Build und Laufzeit arbeiten als unprivilegierter Benutzer `nodejs`; das
+Arbeitsverzeichnis und das Log-Verzeichnis sind für diesen Benutzer schreibbar.
+Die `.dockerignore` schließt lokale Env-Dateien und inkrementelle TypeScript-
+Metadaten aus. Secrets werden ausschließlich zur Laufzeit übergeben.
+Das Produkt-Dockerfile kann auch von Anwendungen über einen festen Git-Release-
+Build-Kontext unverändert verwendet werden; ein eigenes Dockerfile pro Anwendung
+ist nicht erforderlich.
 Für härtere Produktionsanforderungen kannst du zusätzlich prüfen:
 
-- non-root user
-- Healthcheck im Container
 - read-only filesystem
 - minimale Laufzeitrechte
 - Image Scanning in CI

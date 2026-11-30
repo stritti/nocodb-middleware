@@ -9,6 +9,7 @@ import { IDENTITY_PROVIDER } from '../identity/identity-provider.constants';
 import { AuthProviderConfigService } from '../auth-provider-config.service';
 import { NocoDBService } from '../../nocodb/nocodb.service';
 import { SYSTEM_TABLE_NAMES } from '../../common/system-table-names';
+import { isActiveUser } from '../../common/utils/nocodb-utils';
 
 interface JwtPayload {
   sub?: string | number;
@@ -86,7 +87,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       }
 
       const user = await this.nocoDBService.read(usersTable.id, userId);
-      if (!user || user.is_active === false) {
+      if (!user || !isActiveUser(user.is_active)) {
         throw new UnauthorizedException('User is inactive or missing');
       }
 
