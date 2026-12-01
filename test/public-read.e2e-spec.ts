@@ -649,11 +649,16 @@ describe('Public read rate limiting (HTTP)', () => {
   it('counts successful anonymous reads and answers 429 beyond the limit', async () => {
     const server = app.getHttpServer();
     for (let i = 0; i < 4; i++) {
-      await request(server).get('/api/public/inventory').expect(200);
+      await request(server)
+        .get('/api/public/inventory')
+        .set('Origin', 'http://localhost:5173')
+        .expect(200);
     }
     const response = await request(server)
       .get('/api/public/inventory')
-      .expect(429);
+      .set('Origin', 'http://localhost:5173')
+      .expect(429)
+      .expect('Access-Control-Allow-Origin', 'http://localhost:5173');
     expect(response.body.message).toMatch(/Too many requests/);
   });
 });

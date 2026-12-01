@@ -65,12 +65,6 @@ export function configureApp(app: INestApplication): void {
     },
   );
 
-  // Anonymous public reads count against a per-client-network limit even when
-  // successful: the pre-auth limiter below only counts failed requests and the
-  // per-user guard does not apply without an authenticated user.
-  const publicReadRateLimit = new PublicReadRateLimitMiddleware();
-  app.use('/api/public', publicReadRateLimit.use.bind(publicReadRateLimit));
-
   // CORS Configuration with validation
   const isProduction = process.env.NODE_ENV === 'production';
   const corsValidation = parseAndValidateCorsOrigins(
@@ -106,6 +100,13 @@ export function configureApp(app: INestApplication): void {
   // Per-user limits are enforced after authentication by UserRateLimitGuard.
   const rateLimitMiddleware = new RateLimitMiddleware();
   app.use(rateLimitMiddleware.use.bind(rateLimitMiddleware));
+
+  // Anonymous public reads count against a per-client-network limit even when
+  // successful: the pre-auth limiter above only counts failed requests and the
+  // per-user guard does not apply without an authenticated user. Registered
+  // after CORS so 429 responses keep the Access-Control-Allow-Origin header.
+  const publicReadRateLimit = new PublicReadRateLimitMiddleware();
+  app.use('/api/public', publicReadRateLimit.use.bind(publicReadRateLimit));
 
   // Global filters
   app.useGlobalFilters(new AllExceptionsFilter());
