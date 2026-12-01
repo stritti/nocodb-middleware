@@ -608,3 +608,52 @@ describe('Public application reads (HTTP)', () => {
       .expect(503);
   });
 });
+
+describe('Public read rate limiting (HTTP)', () => {
+  let app: INestApplication;
+  const savedEnv = { ...process.env };
+
+  beforeAll(async () => {
+    Object.assign(process.env, {
+      NODE_ENV: 'test',
+      JWT_SECRET: 'public-read-test-secret',
+      AUTH_PROVIDER: 'local',
+      LOG_LEVEL: 'silent',
+      NOCODB_API_URL: 'http://localhost:8080',
+      NOCODB_API_TOKEN: 'test-token',
+      NOCODB_BASE_ID: 'test-base',
+      CORS_ORIGINS: 'http://localhost:5173',
+      RATE_LIMIT_PUBLIC_MAX: '4',
+    });
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(NocoDBService)
+      .useValue(nocoDB)
+      .overrideProvider(DatabaseInitializationService)
+      .useValue({ onModuleInit: jest.fn() })
+      .compile();
+    app = module.createNestApplication();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    process.env = savedEnv;
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    records = structuredClone(initialRecords);
+  });
+
+  it('counts successful anonymous reads and answers 429 beyond the limit', async () => {
+    const server = app.getHttpServer();
+    for (let i = 0; i < 4; i++) {
+      await request(server).get('/api/public/inventory').expect(200);
+    }
+    const response = await request(server)
+      .get('/api/public/inventory')
+      .expect(429);
+    expect(response.body.message).toMatch(/Too many requests/);
+  });
+});

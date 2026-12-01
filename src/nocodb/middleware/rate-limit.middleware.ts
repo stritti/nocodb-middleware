@@ -27,11 +27,15 @@ const DEFAULT_USER_MAX = 200;
 /** Default max requests per window for admin users. */
 const DEFAULT_ADMIN_MAX = 1000;
 
+/** Default max requests per window and client network on `/api/public`. */
+const DEFAULT_PUBLIC_MAX = 300;
+
 export interface RateLimitSettings {
   windowMs: number;
   ipMax: number;
   userMax: number;
   adminMax: number;
+  publicMax: number;
 }
 
 function positiveInt(value: string | undefined, fallback: number): number {
@@ -40,8 +44,9 @@ function positiveInt(value: string | undefined, fallback: number): number {
 }
 
 /**
- * Reads `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_IP_MAX`, `RATE_LIMIT_USER_MAX`
- * and `RATE_LIMIT_ADMIN_MAX`; invalid or missing values use the defaults.
+ * Reads `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_IP_MAX`, `RATE_LIMIT_USER_MAX`,
+ * `RATE_LIMIT_ADMIN_MAX` and `RATE_LIMIT_PUBLIC_MAX`; invalid or missing
+ * values use the defaults.
  */
 export function readRateLimitSettings(
   env: NodeJS.ProcessEnv = process.env,
@@ -51,6 +56,7 @@ export function readRateLimitSettings(
     ipMax: positiveInt(env.RATE_LIMIT_IP_MAX, DEFAULT_IP_MAX),
     userMax: positiveInt(env.RATE_LIMIT_USER_MAX, DEFAULT_USER_MAX),
     adminMax: positiveInt(env.RATE_LIMIT_ADMIN_MAX, DEFAULT_ADMIN_MAX),
+    publicMax: positiveInt(env.RATE_LIMIT_PUBLIC_MAX, DEFAULT_PUBLIC_MAX),
   };
 }
 
@@ -121,12 +127,53 @@ export class RateLimitMiddleware implements NestMiddleware {
   }
 }
 
+/**
+ * Per-client-network limiter for the public resource routes (`/api/public`).
+ *
+ * Unlike {@link RateLimitMiddleware} it counts every request, including
+ * successful ones: those routes have no authenticated user, so
+ * {@link UserRateLimitGuard} does not apply and the pre-auth limiter only
+ * counts failures. Without this, anonymous clients could issue unlimited
+ * successful reads, each of which still enters the shared NocoDB request
+ * queue for the permission check.
+ */
+@Injectable()
+export class PublicReadRateLimitMiddleware implements NestMiddleware {
+  private readonly logger = new Logger(PublicReadRateLimitMiddleware.name);
+  private readonly publicLimiter: RateLimitRequestHandler;
+
+  constructor(settings: RateLimitSettings = readRateLimitSettings()) {
+    this.publicLimiter = rateLimit({
+      windowMs: settings.windowMs,
+      limit: settings.publicMax,
+      skipSuccessfulRequests: false,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: clientIpKey,
+      handler: (req: Request, res: Response) => {
+        this.logger.warn(
+          `Public resource rate limit exceeded for ${clientIpKey(req)} on ${req.originalUrl}`,
+        );
+        res.status(429).json({
+          statusCode: 429,
+          message: 'Too many requests from this IP, please try again later.',
+        });
+      },
+    });
+  }
+
+  use(req: Request, res: Response, next: NextFunction) {
+    void this.publicLimiter(req, res, next);
+  }
+}
+
 class UserRateLimitExceeded extends Error {}
 
 /**
  * Per-user limiter. Registered as a global guard after `JwtAuthGuard`, so it
- * sees the authenticated `request.user`. Admins get a higher limit. Public
- * routes (no user) are not limited here; they are covered by
+ * sees the authenticated `request.user`. Admins get a higher limit. Requests
+ * without a user are not limited here; `/api/public` routes are covered by
+ * {@link PublicReadRateLimitMiddleware}, other public routes by
  * {@link RateLimitMiddleware}.
  *
  * Counters are kept in memory per instance. With several instances behind a

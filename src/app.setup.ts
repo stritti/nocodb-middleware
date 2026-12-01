@@ -2,7 +2,10 @@ import { INestApplication, Logger as NestLogger } from '@nestjs/common';
 import helmet from 'helmet';
 import { NextFunction, Request, Response } from 'express';
 import { AllExceptionsFilter } from './nocodb/filters/nocodb-exception.filter';
-import { RateLimitMiddleware } from './nocodb/middleware/rate-limit.middleware';
+import {
+  PublicReadRateLimitMiddleware,
+  RateLimitMiddleware,
+} from './nocodb/middleware/rate-limit.middleware';
 import { SanitizeMiddleware } from './common/middleware/sanitize.middleware';
 import { createGlobalValidationPipe } from './common/validation/global-validation-pipe.factory';
 import {
@@ -61,6 +64,12 @@ export function configureApp(app: INestApplication): void {
       next();
     },
   );
+
+  // Anonymous public reads count against a per-client-network limit even when
+  // successful: the pre-auth limiter below only counts failed requests and the
+  // per-user guard does not apply without an authenticated user.
+  const publicReadRateLimit = new PublicReadRateLimitMiddleware();
+  app.use('/api/public', publicReadRateLimit.use.bind(publicReadRateLimit));
 
   // CORS Configuration with validation
   const isProduction = process.env.NODE_ENV === 'production';

@@ -27,6 +27,10 @@ import { PublicReadService } from './public-read.service';
   status: 503,
   description: 'Resource configuration or permissions unavailable',
 })
+@ApiResponse({
+  status: 429,
+  description: 'Rate limit for anonymous requests to public resources exceeded',
+})
 @ApiParam({
   name: 'resource',
   description: 'Enabled resource name configured in NocoDB',

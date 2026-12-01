@@ -85,10 +85,11 @@ Siehe auch `src/config/cors.config.ts` für die vollständige Validierungslogik.
 
 ## Rate Limiting
 
-Die Middleware begrenzt Anfragen in zwei Stufen:
+Die Middleware begrenzt Anfragen in drei Stufen:
 
 1. **Vor der Authentifizierung pro Client-Netz** (IPv4-Adresse oder IPv6-/56-Netz): Gezählt werden nur fehlgeschlagene Anfragen (Status ab 400), Default 100 pro 15 Minuten (`RATE_LIMIT_IP_MAX`). Das bremst Token-Raten und Scans, ohne dass sich viele Nutzer hinter einem NAT ein Kontingent teilen.
 2. **Nach der Authentifizierung pro Benutzer**: Default 200 Anfragen pro 15 Minuten, für Benutzer mit der Rolle `admin` 1000 (`RATE_LIMIT_USER_MAX`, `RATE_LIMIT_ADMIN_MAX`).
+3. **Öffentliche Ressourcen (`/api/public`) pro Client-Netz**: Hier zählen alle Anfragen inklusive erfolgreicher Antworten, Default 300 pro 15 Minuten (`RATE_LIMIT_PUBLIC_MAX`). Anonyme Anfragen haben keinen Benutzer, für den Stufe 2 greifen würde; ohne diese Stufe wären erfolgreiche öffentliche Lesezugriffe unbegrenzt.
 
 Das Zeitfenster setzt `RATE_LIMIT_WINDOW_MS`. Bei Überschreitung antwortet die API mit `429`.
 
