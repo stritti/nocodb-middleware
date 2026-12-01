@@ -1,8 +1,6 @@
-import { SYSTEM_TABLE_NAMES } from '../common/system-table-names';
+import { SYSTEM_TABLES } from '../common/system-table-names';
 
-export const INTERNAL_TABLE_NAMES: ReadonlySet<string> = new Set(
-  Object.values(SYSTEM_TABLE_NAMES),
-);
+export const INTERNAL_TABLE_NAMES = SYSTEM_TABLES;
 
 export function isInternalTable(
   table: { title: string; table_name?: string },

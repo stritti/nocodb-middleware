@@ -15,6 +15,16 @@ Ein externer Identity Provider oder Auth-Service ist erforderlich.
 
 Zusatz: Die Middleware kann mit `AUTH_PROVIDER=local|external` zwischen lokalem und externem JWT-Validierungsmodus umschalten. Bei `external` gilt fail-closed: ohne `EXTERNAL_JWT_SECRET` startet die Anwendung nicht.
 
+#### Kontoverknüpfung im External-Modus
+
+Externe Identitäten werden über `auth_provider` und `external_subject` (`sub`) einem Benutzer zugeordnet. Gibt es dazu noch keinen Benutzer, aber einen mit derselben E-Mail-Adresse, wird dieser nur dann automatisch verknüpft, wenn alle Bedingungen erfüllt sind:
+
+- Das Token enthält `email_verified: true`.
+- Der Benutzer ist noch mit keiner anderen Identität desselben Providers verknüpft.
+- Der Benutzer hat nicht die Rolle `admin`.
+
+Sonst wird die Anfrage mit `409` abgelehnt und als `identity_link_denied` geloggt. So kann niemand ein fremdes Konto übernehmen, indem er beim IdP die E-Mail-Adresse dieses Kontos verwendet. Admins im External-Modus erhalten ihre Rolle deshalb erst nach der ersten Anmeldung über den IdP, z. B. per Bootstrap-Endpoint oder `POST /api/admin/permissions/user-roles/assign`.
+
 ### 2. Token-Speicherung im Frontend
 
 Für diese Middleware ist die Frage nicht nur, **ob** ein Token sicher gespeichert wird, sondern auch **wie** es zur Middleware gelangt.
@@ -67,7 +77,7 @@ Geeignet für öffentliche produktive Systeme.
 
 - [ ] Swagger- und Admin-Endpunkte bewusst freigegeben oder geschützt (`/api/docs`, `/api/admin/*`)
 - [ ] RBAC-Rollen und Tabellenrechte geprüft
-- [ ] Claim-Schema (`sub`, `roles`, `scope`) mit IdP abgestimmt
+- [ ] Claim-Schema (`sub`, `scope`) mit IdP abgestimmt; Rollen werden nur in `user_roles` gepflegt, ein `roles`-Claim wird ignoriert
 - [ ] Rate Limits an erwartete Last angepasst
 - [ ] Logging aktiviert
 - [ ] `/api/health` in Monitoring eingebunden
@@ -107,6 +117,30 @@ Aus `docs/product-readiness.md` ergeben sich vor allem diese Punkte:
 - keine Retry-Strategie gegenüber NocoDB-Ausfällen
 - kein Redis-Cache für mehrere Instanzen
 - keine dedizierten Metriken wie `/metrics`
+
+## Abhängigkeits-Scanning mit OSV-Scanner
+
+[OSV-Scanner](https://github.com/google/osv-scanner) von Google scannt die Lockfiles gegen die [OSV-Datenbank](https://osv.dev) und ergänzt damit `npm audit`, Trivy, Snyk und Dependency Review im Workflow [`.github/workflows/security-audit.yml`](../.github/workflows/security-audit.yml) (Job **OSV-Scanner (OSV.dev)**).
+
+- Gescannt werden `package-lock.json` (Middleware) und `client/package-lock.json` (Client-Library).
+- Der Job läuft bei jedem PR, Push auf `main`, wöchentlich per Schedule und manuell; er benötigt kein Token.
+- Alle Findings landen als SARIF (Kategorie `osv-scanner`) im GitHub-Tab „Security → Code scanning“ und als Tabelle in der Job-Zusammenfassung.
+- Der Job schlägt fehl bei **HIGH/CRITICAL in Produktionsabhängigkeiten** (das Produktionsimage wird mit `npm ci --only=production` gebaut). Dev-only-Findings werden berichtet, blockieren aber nicht; Dependabot und Dependency Review kümmern sich um deren Aktualisierung.
+
+Lokal läuft derselbe Check mit:
+
+```bash
+npm run security:osv
+```
+
+Dabei lädt `scripts/osv-scan.sh` die gepinnte Version `v2.7.1` (SHA-256-Verifikation über die Release-Checksummen) nach `node_modules/.cache/osv-scanner/`, scannt beide Lockfiles und wertet das JSON-Ergebnis mit `scripts/osv-report.mjs` aus. Voraussetzung ist die authentifizierte GitHub CLI (`gh`).
+
+Die Auswertung ist über Umgebungsvariablen konfigurierbar:
+
+- `OSV_FAIL_ON` – kommaseparierte Severities, die fehlschlagen (Default: `CRITICAL,HIGH`)
+- `OSV_FAIL_ON_DEV=true` – dev-only Findings ebenfalls hart fehlschlagen lassen
+
+Bekannte, akzeptierte Schwachstellen können über eine `osv-scanner.toml` ignoriert werden (automatisch pro Lockfile-Verzeichnis erkannt, siehe [OSV-Scanner Configuration](https://google.github.io/osv-scanner/configuration/)); jede Ausnahme sollte mit einer Begründung dokumentiert werden.
 
 ## Authentifizierung standardmäßig
 

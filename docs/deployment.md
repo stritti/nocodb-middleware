@@ -24,9 +24,19 @@ docker compose up --build
 Danach:
 
 - Middleware auf `http://localhost:3000`
-- NocoDB auf `http://localhost:8080`
+- NocoDB auf `http://localhost:8080` (nur vom Docker-Host aus, siehe unten)
 - Swagger UI auf `http://localhost:3000/api/docs`
 - Health Probe auf `http://localhost:3000/api/health`
+
+### NocoDB nie direkt exponieren
+
+Die Middleware schützt NocoDB nur, wenn sie der **einzige** Weg zu NocoDB ist.
+Ist NocoDB direkt erreichbar, lassen sich Login-Seite und API von NocoDB nutzen und alle Rechteprüfungen der Middleware umgehen.
+
+- `docker-compose.yml` bindet Port `8080` deshalb nur an `127.0.0.1`. So kannst du NocoDB für die Ersteinrichtung (Base anlegen, API-Token erzeugen) vom Docker-Host aus öffnen, aber nicht über das Netzwerk.
+- Nach der Einrichtung den `ports`-Eintrag von `nocodb` entfernen. Die Middleware erreicht NocoDB über das interne Netz `nocodb-network`.
+- Auf Servern ohne lokalen Browser die Einrichtung per SSH-Tunnel erledigen (`ssh -L 8080:127.0.0.1:8080 <host>`), statt den Port zu öffnen.
+- `NOCODB_API_TOKEN` sollte ein dedizierter Token mit minimalen Rechten sein, der nur auf die verwendete Base zugreift.
 
 ## Wichtige Umgebungsvariablen
 
@@ -43,6 +53,9 @@ Danach:
 | `BOOTSTRAP_ADMIN_PASSWORD`    | Initialpasswort für Seed-Admin |
 | `CORS_ORIGINS`                | erlaubte Browser-Origin-Liste  |
 | `PORT`                        | Port der Middleware            |
+| `TRUST_PROXY`                 | Proxy-Hops oder vertrauenswürdige Netze für `req.ip` |
+| `RATE_LIMIT_*`                | Rate Limits, siehe unten       |
+| `NOCODB_MAX_REQUESTS_PER_SECOND` | Durchsatz zur NocoDB Data API (Default 5) |
 | `LOG_DIR`                     | Ziel für Log-Dateien           |
 | `OTEL_ENABLED`                | Tracing an oder aus            |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP-Ziel für Spans            |
@@ -67,10 +80,21 @@ Siehe auch `src/config/cors.config.ts` für die vollständige Validierungslogik.
 
 1. Secrets für Zielprovider bereitstellen (`JWT_SECRET` oder `EXTERNAL_JWT_SECRET`).
 2. In Staging `AUTH_PROVIDER` umstellen und Health + Auth-Endpunkte testen.
-3. Token-Claims (`sub`, `roles`, `scope`) gegen RBAC-Guard-Entscheidungen verifizieren.
+3. Token-Claims (`sub`, `scope`) und die Rollenzuweisungen in `user_roles` gegen RBAC-Guard-Entscheidungen verifizieren. Ein `roles`-Claim des IdP wird ignoriert.
 4. Bei Problemen auf vorherigen Provider zurückschalten und Deployment neu starten.
 
+## Rate Limiting
+
+Die Middleware begrenzt Anfragen in zwei Stufen:
+
+1. **Vor der Authentifizierung pro Client-Netz** (IPv4-Adresse oder IPv6-/56-Netz): Gezählt werden nur fehlgeschlagene Anfragen (Status ab 400), Default 100 pro 15 Minuten (`RATE_LIMIT_IP_MAX`). Das bremst Token-Raten und Scans, ohne dass sich viele Nutzer hinter einem NAT ein Kontingent teilen.
+2. **Nach der Authentifizierung pro Benutzer**: Default 200 Anfragen pro 15 Minuten, für Benutzer mit der Rolle `admin` 1000 (`RATE_LIMIT_USER_MAX`, `RATE_LIMIT_ADMIN_MAX`).
+
+Das Zeitfenster setzt `RATE_LIMIT_WINDOW_MS`. Bei Überschreitung antwortet die API mit `429`.
+
 ## Reverse Proxy
+
+Hinter einem Reverse Proxy oder Load Balancer muss `TRUST_PROXY` gesetzt sein, sonst ist `req.ip` die Adresse des Proxys und alle Clients teilen sich ein Rate-Limit-Kontingent. Am sichersten ist die Anzahl der Proxy-Hops (z. B. `TRUST_PROXY=1`) oder eine Liste vertrauenswürdiger Netze (`TRUST_PROXY=loopback,10.0.0.0/8`). `TRUST_PROXY=true` vertraut jedem `X-Forwarded-For`-Header, damit können Clients ihre Adresse fälschen.
 
 Für produktive Deployments ist ein Reverse Proxy vor der Middleware sinnvoll.
 
@@ -86,6 +110,8 @@ Ziele:
 
 ### Netzwerk und Exposure
 
+- [ ] NocoDB ist **nicht** öffentlich erreichbar (kein veröffentlichter Port, nur internes Netz)
+- [ ] `NOCODB_API_TOKEN` ist ein dedizierter Token mit minimalen Rechten
 - [ ] Middleware nicht unnötig direkt öffentlich exponieren
 - [ ] `/api` nur bewusst öffentlich oder intern bereitstellen
 - [ ] Admin-Endpunkte separat absichern

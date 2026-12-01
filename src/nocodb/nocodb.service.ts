@@ -6,7 +6,6 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Api } from 'nocodb-sdk';
 import axios, { AxiosInstance, AxiosError, isAxiosError } from 'axios';
 import axiosRetry from 'axios-retry';
 import { shouldRetryNocoDBRequest } from './nocodb-retry.util';
@@ -99,18 +98,32 @@ function isNotFound(error: unknown): boolean {
  * NestJS convention of one service per external system boundary.  Previously
  * these responsibilities were split between NocoDBService and NocoDBV3Service.
  */
+/** Default throughput towards the NocoDB Data API. */
+const DEFAULT_MAX_REQUESTS_PER_SECOND = 5;
+
+/** How long the table list is reused by {@link NocoDBService.getTableByName}. */
+export const TABLE_LIST_CACHE_TTL_MS = 10_000;
+
 @Injectable()
 export class NocoDBService implements OnModuleInit {
   private readonly logger = new Logger(NocoDBService.name);
-  private client: Api<unknown>;
   private httpClient: AxiosInstance;
   private readonly baseId: string;
   private readonly tablePrefix: string;
 
-  // Rate limiting for Data API calls
-  private readonly rateLimit = 5; // requests per second
-  private readonly minRequestInterval = 1000 / this.rateLimit;
+  // Rate limiting for Data API calls (NOCODB_MAX_REQUESTS_PER_SECOND, default 5)
+  private readonly minRequestInterval: number;
   private rateLimitChain: Promise<void> = Promise.resolve();
+
+  /**
+   * Short-lived cache of the base's table list. getTableByName is called
+   * several times per request (JWT strategy, permissions, data service);
+   * without the cache each call fetched the complete table list.
+   */
+  private tableListCache?: {
+    expiresAt: number;
+    tables: Promise<NocoTableMeta[]>;
+  };
 
   constructor(
     private readonly configService: ConfigService,
@@ -118,6 +131,14 @@ export class NocoDBService implements OnModuleInit {
   ) {
     this.baseId = this.configService.get<string>('nocodb.baseId') || '';
     this.tablePrefix = this.configService.get<string>('nocodb.tablePrefix', '');
+    const maxPerSecond = Number(
+      this.configService.get<string | number>('nocodb.maxRequestsPerSecond'),
+    );
+    this.minRequestInterval =
+      1000 /
+      (Number.isFinite(maxPerSecond) && maxPerSecond > 0
+        ? maxPerSecond
+        : DEFAULT_MAX_REQUESTS_PER_SECOND);
   }
 
   onModuleInit() {
@@ -135,14 +156,6 @@ export class NocoDBService implements OnModuleInit {
       this.logger.error('NocoDB BASE_ID is required for Meta API operations');
       throw new Error('NocoDB BASE_ID missing');
     }
-
-    // SDK client (kept for backwards compatibility)
-    this.client = new Api({
-      baseURL: apiUrl,
-      headers: {
-        'xc-auth': apiToken,
-      },
-    });
 
     // Shared HTTP client used by both Meta and Data API calls
     this.httpClient = axios.create({
@@ -198,13 +211,6 @@ export class NocoDBService implements OnModuleInit {
   }
 
   // ── Accessor helpers ──────────────────────────────────────────────────────
-
-  /**
-   * Get the NocoDB SDK client for data operations
-   */
-  getClient(): Api<unknown> {
-    return this.client;
-  }
 
   /**
    * Get the configured base ID
@@ -277,6 +283,32 @@ export class NocoDBService implements OnModuleInit {
   }
 
   /**
+   * Table list for lookups, shared for {@link TABLE_LIST_CACHE_TTL_MS}.
+   * Concurrent callers share one in-flight request; failures are not cached.
+   */
+  private listTablesCached(): Promise<NocoTableMeta[]> {
+    const now = Date.now();
+    if (this.tableListCache && this.tableListCache.expiresAt > now) {
+      return this.tableListCache.tables;
+    }
+
+    const tables = this.listTables();
+    const entry = { expiresAt: now + TABLE_LIST_CACHE_TTL_MS, tables };
+    this.tableListCache = entry;
+    tables.catch(() => {
+      if (this.tableListCache === entry) {
+        this.tableListCache = undefined;
+      }
+    });
+    return tables;
+  }
+
+  /** Drops the cached table list, e.g. after creating a table. */
+  invalidateTableListCache(): void {
+    this.tableListCache = undefined;
+  }
+
+  /**
    * Check if a table exists in the base.
    */
   async tableExists(tableName: string): Promise<boolean> {
@@ -294,7 +326,7 @@ export class NocoDBService implements OnModuleInit {
   ): Promise<NocoTableMeta | null> {
     const prefixedName = this.getPrefixedTableName(tableName);
     try {
-      const availableTables = tables ?? (await this.listTables());
+      const availableTables = tables ?? (await this.listTablesCached());
       const table =
         availableTables.find((t) => t.title === prefixedName) ??
         availableTables.find((t) => t.table_name === prefixedName) ??
@@ -326,6 +358,7 @@ export class NocoDBService implements OnModuleInit {
         description: title !== tableName ? title : undefined,
         fields,
       });
+      this.invalidateTableListCache();
       this.logger.log(`Table ${prefixedName} created successfully`);
       return response.data as NocoTableMeta;
     } catch (error) {
@@ -647,55 +680,5 @@ export class NocoDBService implements OnModuleInit {
   async findOne(tableId: string, where: string): Promise<NocoRecord | null> {
     const result = await this.list(tableId, { where, limit: 1 });
     return result.list.length > 0 ? result.list[0] : null;
-  }
-
-  /**
-   * Check if a record matching the filter exists.
-   */
-  async exists(tableId: string, where: string): Promise<boolean> {
-    return (await this.findOne(tableId, where)) !== null;
-  }
-
-  /**
-   * Batch-create multiple records.
-   */
-  async batchCreate(
-    tableId: string,
-    records: Record<string, unknown>[],
-  ): Promise<NocoRecordResponse[]> {
-    const results: NocoRecordResponse[] = [];
-    for (const record of records) {
-      try {
-        results.push(await this.create(tableId, record));
-      } catch (error) {
-        this.logger.error('Error in batch create for record:', error);
-        results.push({
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    return results;
-  }
-
-  /**
-   * Batch-update multiple records.
-   */
-  async batchUpdate(
-    tableId: string,
-    updates: Array<{ id: number; data: Record<string, unknown> }>,
-  ): Promise<NocoRecordResponse[]> {
-    const results: NocoRecordResponse[] = [];
-    for (const upd of updates) {
-      try {
-        results.push(await this.update(tableId, upd.id, upd.data));
-      } catch (error) {
-        this.logger.error(`Error in batch update for record ${upd.id}:`, error);
-        results.push({
-          id: upd.id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    return results;
   }
 }

@@ -12,5 +12,7 @@ export const SYSTEM_TABLE_NAMES = {
   API_RESOURCE_FILTERS: 'api_resource_filters',
 } as const;
 
-export type SystemTableName =
-  (typeof SYSTEM_TABLE_NAMES)[keyof typeof SYSTEM_TABLE_NAMES];
+/** Internal tables of the middleware; never reachable via the data API. */
+export const SYSTEM_TABLES: ReadonlySet<string> = new Set(
+  Object.values(SYSTEM_TABLE_NAMES),
+);
