@@ -55,7 +55,7 @@ PermissionsGuard) wird dabei vollständig gegen die Mock-API getestet.
 Unit- und E2E-Tests mocken NocoDB. Ob die Middleware tatsächlich mit der NocoDB-API zusammenspielt, prüfen nur die Integrationstests. Sie laufen gegen eine **echte** NocoDB, jeder Lauf in einer frisch angelegten Base, die danach wieder gelöscht wird.
 
 - `nocodb.service.integration-spec.ts` — Adapter: Meta-/Data-API v3, CRUD, Filter, Sortierung, Paging, 404-Verhalten, Tabellen-Präfix
-- `app.integration-spec.ts` — komplette Middleware mit Produktions-Pipeline: Schema-Initialisierung (idempotent), Admin-Seed, Bootstrap, JWT-Prüfung gegen `users`, Rechteprüfung aus `table_permissions`, Tabellenkatalog
+- `app.integration-spec.ts` — komplette Middleware mit Produktions-Pipeline: Schema-Initialisierung aller sieben Systemtabellen (idempotent), Admin-Seed, `anonymous` ohne Rechte und leere öffentliche Ressourcenkonfiguration, Bootstrap, JWT-Prüfung gegen `users`, Rechteprüfung aus `table_permissions`, Tabellenkatalog. Checkbox-Prüfungen berücksichtigen sowohl `true` als auch NocoDBs numerischen Wert `1`.
 
 Lokal:
 

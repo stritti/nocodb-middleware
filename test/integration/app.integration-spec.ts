@@ -66,6 +66,21 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
         roles: ['role_name', 'description', 'is_system_role'],
         user_roles: ['user_id', 'role_id'],
         table_permissions: ['role_id', 'table_name', 'can_read'],
+        api_resources: ['resource_name', 'table_name', 'enabled'],
+        api_resource_fields: [
+          'resource_id',
+          'source_field',
+          'response_field',
+          'normalization',
+          'default_json',
+        ],
+        api_resource_filters: [
+          'resource_id',
+          'query_param',
+          'source_field',
+          'required',
+          'allowed_values_json',
+        ],
       };
 
       for (const [name, fields] of Object.entries(expected)) {
@@ -90,12 +105,48 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
       });
 
       expect(adminPermissions.map((p) => p.table_name).sort()).toEqual([
+        'api_resource_fields',
+        'api_resource_filters',
+        'api_resources',
         'roles',
         'table_permissions',
         'user_roles',
         'users',
       ]);
-      expect(adminPermissions.every((p) => p.can_read === true)).toBe(true);
+      for (const permission of adminPermissions) {
+        for (const action of [
+          'can_create',
+          'can_read',
+          'can_update',
+          'can_delete',
+        ]) {
+          expect([true, 1]).toContain(permission[action]);
+        }
+      }
+    });
+
+    it('seeds anonymous without permissions and leaves public configuration empty', async () => {
+      const roles = await nocodb.getTableByName('roles');
+      const anonymous = await nocodb.findOne(
+        roles!.id,
+        filterEq('role_name', 'anonymous'),
+      );
+      expect(anonymous).not.toBeNull();
+      const permissions = await nocodb.getTableByName('table_permissions');
+      expect(
+        await nocodb.listAll(permissions!.id, {
+          where: filterEq('role_id', Number(anonymous!.id)),
+        }),
+      ).toEqual([]);
+
+      for (const name of [
+        'api_resources',
+        'api_resource_fields',
+        'api_resource_filters',
+      ]) {
+        const table = await nocodb.getTableByName(name);
+        expect(await nocodb.count(table!.id)).toBe(0);
+      }
     });
 
     it('is idempotent across restarts', async () => {
@@ -109,7 +160,11 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
       );
 
       const permissions = await nocodb.getTableByName('table_permissions');
-      expect(await nocodb.count(permissions!.id)).toBe(4);
+      expect(await nocodb.count(permissions!.id)).toBe(7);
+      const roles = await nocodb.getTableByName('roles');
+      expect(
+        (await nocodb.listAll(roles!.id)).map((role) => role.role_name).sort(),
+      ).toEqual(['admin', 'anonymous']);
     });
   });
 
@@ -139,12 +194,12 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
         .expect(200);
 
       expect(
-        (response.body.data as Array<{ role_name: string }>).map(
-          (r) => r.role_name,
-        ),
-      ).toContain('admin');
+        (response.body.data as Array<{ role_name: string }>)
+          .map((r) => r.role_name)
+          .sort(),
+      ).toEqual(['admin', 'anonymous']);
       expect(response.body.meta).toEqual(
-        expect.objectContaining({ itemCount: 1 }),
+        expect.objectContaining({ itemCount: 2 }),
       );
     });
 
