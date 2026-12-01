@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { DataModule } from './data/data.module';
 import { TelemetryModule } from './tracing/telemetry.module';
+import { PublicReadModule } from './public-read/public-read.module';
 import { UserRateLimitGuard } from './nocodb/middleware/rate-limit.middleware';
 
 @Module({
@@ -42,6 +43,7 @@ import { UserRateLimitGuard } from './nocodb/middleware/rate-limit.middleware';
     HealthModule,
     PermissionsModule,
     DataModule,
+    PublicReadModule,
   ],
   controllers: [AppController],
   providers: [

@@ -8,7 +8,7 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
 # Make /app writable for nodejs user
-RUN chmod -R 775 /app
+RUN chown nodejs:nodejs /app
 
 # Copy package files
 COPY --chown=nodejs:nodejs package*.json ./
@@ -30,20 +30,21 @@ WORKDIR /app
 
 # Create non-root user for production
 RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+    adduser -S nodejs -u 1001 && \
+    chown nodejs:nodejs /app
 
 # Copy package files
 COPY --chown=nodejs:nodejs package*.json ./
 
 # Install only production dependencies as non-root
 USER nodejs
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy built application
 COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
 
 # Create logs directory
-RUN mkdir -p logs && chown nodejs:nodejs logs
+RUN mkdir -p logs
 
 # Healthcheck - respect PORT environment variable
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

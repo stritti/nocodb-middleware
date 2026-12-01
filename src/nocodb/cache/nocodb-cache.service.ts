@@ -13,4 +13,8 @@ export class NocoDBCacheService {
   async set(key: string, value: any, ttl?: number): Promise<void> {
     await this.cacheManager.set(key, value, ttl);
   }
+
+  generateKey(prefix: string, params: Record<string, unknown>): string {
+    return `${prefix}:${JSON.stringify(params)}`;
+  }
 }

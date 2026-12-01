@@ -1,7 +1,11 @@
 import { INestApplication, Logger as NestLogger } from '@nestjs/common';
 import helmet from 'helmet';
+import { NextFunction, Request, Response } from 'express';
 import { AllExceptionsFilter } from './nocodb/filters/nocodb-exception.filter';
-import { RateLimitMiddleware } from './nocodb/middleware/rate-limit.middleware';
+import {
+  PublicReadRateLimitMiddleware,
+  RateLimitMiddleware,
+} from './nocodb/middleware/rate-limit.middleware';
 import { SanitizeMiddleware } from './common/middleware/sanitize.middleware';
 import { createGlobalValidationPipe } from './common/validation/global-validation-pipe.factory';
 import {
@@ -53,6 +57,14 @@ export function configureApp(app: INestApplication): void {
     }),
   );
 
+  app.use(
+    '/api/public',
+    (_request: Request, response: Response, next: NextFunction) => {
+      response.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+  );
+
   // CORS Configuration with validation
   const isProduction = process.env.NODE_ENV === 'production';
   const corsValidation = parseAndValidateCorsOrigins(
@@ -76,12 +88,25 @@ export function configureApp(app: INestApplication): void {
   // Global input sanitization middleware (after CORS, before rate limiting)
   // Sanitizes all request data (body, query, params) to prevent XSS
   const sanitizeMiddleware = new SanitizeMiddleware();
-  app.use(sanitizeMiddleware.use.bind(sanitizeMiddleware));
+  const publicSanitizeMiddleware = new SanitizeMiddleware({ query: false });
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    const middleware = request.path.startsWith('/api/public/')
+      ? publicSanitizeMiddleware
+      : sanitizeMiddleware;
+    middleware.use(request, response, next);
+  });
 
   // Pre-auth rate limiting per client network (counts failed requests only).
   // Per-user limits are enforced after authentication by UserRateLimitGuard.
   const rateLimitMiddleware = new RateLimitMiddleware();
   app.use(rateLimitMiddleware.use.bind(rateLimitMiddleware));
+
+  // Anonymous public reads count against a per-client-network limit even when
+  // successful: the pre-auth limiter above only counts failed requests and the
+  // per-user guard does not apply without an authenticated user. Registered
+  // after CORS so 429 responses keep the Access-Control-Allow-Origin header.
+  const publicReadRateLimit = new PublicReadRateLimitMiddleware();
+  app.use('/api/public', publicReadRateLimit.use.bind(publicReadRateLimit));
 
   // Global filters
   app.useGlobalFilters(new AllExceptionsFilter());

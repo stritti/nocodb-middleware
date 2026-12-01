@@ -17,6 +17,7 @@ import {
   assertTableRef,
   asUserRecord,
   extractNumericId,
+  isActiveUser,
   NocoUserRecord,
 } from '../common/utils/nocodb-utils';
 
@@ -299,7 +300,7 @@ export class UserProvisioningService {
       userId: extractNumericId(record),
       username: record.username ?? 'unknown',
       email: record.email,
-      active: record.is_active !== false,
+      active: isActiveUser(record.is_active),
       roles: tokenRoles,
     };
   }

@@ -59,6 +59,22 @@ export function asRoleRecord(value: unknown): NocoRoleRecord | null {
 }
 
 /**
+ * Parse a NocoDB Checkbox value. Depending on the database backend NocoDB
+ * returns booleans or 0/1 (e.g. SQLite, MySQL). Missing values are unchecked;
+ * any other value is reported as `undefined` so callers can fail closed.
+ */
+export function parseCheckbox(value: unknown): boolean | undefined {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0 || value == null) return false;
+  return undefined;
+}
+
+/** Users without an `is_active` value are active; 0/false or invalid values are not. */
+export function isActiveUser(value: unknown): boolean {
+  return value == null || parseCheckbox(value) === true;
+}
+
+/**
  * Extract a numeric ID from a NocoDB record that may have number or string id.
  */
 export function extractNumericId(record: { id?: number | string }): number {

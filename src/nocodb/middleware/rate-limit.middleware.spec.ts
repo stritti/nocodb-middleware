@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import request from 'supertest';
 import { ExecutionContext, HttpException, HttpStatus } from '@nestjs/common';
 import {
+  PublicReadRateLimitMiddleware,
   RateLimitMiddleware,
   RateLimitSettings,
   UserRateLimitGuard,
@@ -13,6 +14,7 @@ const settings: RateLimitSettings = {
   ipMax: 2,
   userMax: 2,
   adminMax: 4,
+  publicMax: 3,
 };
 
 describe('readRateLimitSettings', () => {
@@ -22,6 +24,7 @@ describe('readRateLimitSettings', () => {
       ipMax: 100,
       userMax: 200,
       adminMax: 1000,
+      publicMax: 300,
     });
   });
 
@@ -32,8 +35,15 @@ describe('readRateLimitSettings', () => {
         RATE_LIMIT_IP_MAX: '5',
         RATE_LIMIT_USER_MAX: '6',
         RATE_LIMIT_ADMIN_MAX: '7',
+        RATE_LIMIT_PUBLIC_MAX: '8',
       }),
-    ).toEqual({ windowMs: 1000, ipMax: 5, userMax: 6, adminMax: 7 });
+    ).toEqual({
+      windowMs: 1000,
+      ipMax: 5,
+      userMax: 6,
+      adminMax: 7,
+      publicMax: 8,
+    });
   });
 });
 
@@ -59,6 +69,34 @@ describe('RateLimitMiddleware', () => {
     const app = appWithStatus(401);
     await request(app).get('/').expect(401);
     await request(app).get('/').expect(401);
+    await request(app).get('/').expect(429);
+  });
+});
+
+describe('PublicReadRateLimitMiddleware', () => {
+  function appWithStatus(status: number) {
+    const app = express();
+    const middleware = new PublicReadRateLimitMiddleware(settings);
+    app.use(middleware.use.bind(middleware));
+    app.get('/', (_req: Request, res: Response) => {
+      res.status(status).json({});
+    });
+    return app;
+  }
+
+  it('counts successful anonymous requests and blocks after the limit', async () => {
+    const app = appWithStatus(200);
+    await request(app).get('/').expect(200);
+    await request(app).get('/').expect(200);
+    await request(app).get('/').expect(200);
+    await request(app).get('/').expect(429);
+  });
+
+  it('counts failed requests as well', async () => {
+    const app = appWithStatus(404);
+    await request(app).get('/').expect(404);
+    await request(app).get('/').expect(404);
+    await request(app).get('/').expect(404);
     await request(app).get('/').expect(429);
   });
 });

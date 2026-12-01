@@ -3,7 +3,7 @@ import { NocoDBService } from '../nocodb/nocodb.service';
 import { andFilters, filterEq, filterIn } from '../nocodb/nocodb-filter.util';
 import { CrudAction } from './enums/crud-action.enum';
 import { UserPermissions } from './interfaces/permission.interface';
-import { extractNumericId } from '../common/utils/nocodb-utils';
+import { extractNumericId, parseCheckbox } from '../common/utils/nocodb-utils';
 import { SYSTEM_TABLE_NAMES } from '../common/system-table-names';
 
 /** In-memory permission cache TTL (5 minutes). */
@@ -24,24 +24,36 @@ export class PermissionsService {
 
   constructor(private nocoDBService: NocoDBService) {}
 
-  /**
-   * Get all tables in the configured workspace
-   */
-  async getAllWorkspaceTables(): Promise<string[]> {
-    try {
-      const baseId = this.nocoDBService.getBaseId();
-      const tables = await this.nocoDBService.listBaseTables(baseId);
-      const prefix = this.nocoDBService.getTablePrefix();
-
-      // Permissions refer to tables by their logical (unprefixed) name.
-      return tables
-        .map((table) => table.title)
-        .filter((name) => (prefix ? name.startsWith(prefix) : true))
-        .map((name) => name.slice(prefix.length));
-    } catch (error) {
-      this.logger.error('Error fetching workspace tables:', error);
-      throw error;
-    }
+  async canAnonymousRead(tableName: string): Promise<boolean> {
+    const tables = await this.nocoDBService.listTables();
+    const rolesTable = await this.nocoDBService.getTableByName(
+      SYSTEM_TABLE_NAMES.ROLES,
+      tables,
+    );
+    const permissionsTable = await this.nocoDBService.getTableByName(
+      SYSTEM_TABLE_NAMES.TABLE_PERMISSIONS,
+      tables,
+    );
+    if (!rolesTable || !permissionsTable) return false;
+    const roles = await this.nocoDBService.list(rolesTable.id, {
+      where: filterEq('role_name', 'anonymous'),
+      limit: 2,
+      page: 1,
+    });
+    if (roles.list.length === 0) return false;
+    if (roles.list.length !== 1) throw new Error('Ambiguous anonymous role');
+    const roleId = extractNumericId(roles.list[0]);
+    const permissions = await this.nocoDBService.list(permissionsTable.id, {
+      where: andFilters(
+        filterEq('role_id', roleId),
+        filterEq('table_name', tableName),
+      ),
+      limit: 2,
+      page: 1,
+    });
+    if (permissions.list.length > 1)
+      throw new Error('Ambiguous anonymous permissions');
+    return parseCheckbox(permissions.list[0]?.can_read) === true;
   }
 
   /**
@@ -142,10 +154,13 @@ export class PermissionsService {
 
         const actions = permissionsMap.get(tableName)!;
 
-        if (perm.can_create) actions.add(CrudAction.CREATE);
-        if (perm.can_read) actions.add(CrudAction.READ);
-        if (perm.can_update) actions.add(CrudAction.UPDATE);
-        if (perm.can_delete) actions.add(CrudAction.DELETE);
+        if (parseCheckbox(perm.can_create) === true)
+          actions.add(CrudAction.CREATE);
+        if (parseCheckbox(perm.can_read) === true) actions.add(CrudAction.READ);
+        if (parseCheckbox(perm.can_update) === true)
+          actions.add(CrudAction.UPDATE);
+        if (parseCheckbox(perm.can_delete) === true)
+          actions.add(CrudAction.DELETE);
       }
 
       const userPermissions: UserPermissions = {
@@ -258,27 +273,6 @@ export class PermissionsService {
       this.logger.error('Error setting table permissions:', error);
       throw error;
     }
-  }
-
-  /**
-   * Initialize permissions for all tables in workspace for a role
-   */
-  async initializePermissionsForRole(
-    roleId: number,
-    roleName: string,
-    defaultPermissions: Partial<Record<CrudAction, boolean>>,
-  ): Promise<void> {
-    this.logger.log(`Initializing permissions for role ${roleName}...`);
-
-    const tables = await this.getAllWorkspaceTables();
-
-    for (const tableName of tables) {
-      await this.setTablePermissions(roleId, tableName, defaultPermissions);
-    }
-
-    this.logger.log(
-      `${tables.length} table permissions initialized for role ${roleName}`,
-    );
   }
 
   /**
