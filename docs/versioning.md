@@ -45,7 +45,13 @@ is due. The pull request updates `package.json`, `package-lock.json` and
 `CHANGELOG.md`. Review the generated version and changelog like any other change.
 
 After the release pull request is merged, Release Please creates the Git tag and
-GitHub Release. It does not publish an npm package or a container image.
+GitHub Release. The workflow then builds the container from that tagged source
+and publishes it to GHCR. It keeps the complete release tag and also publishes
+Docker SemVer tags: `1.2.3`, `1.2`, and `latest` for stable releases. For example,
+the release tag `nocodb-middleware-v1.2.3` produces the image tags
+`nocodb-middleware-v1.2.3`, `1.2.3`, `1.2`, and `latest`. Prereleases do not
+update `latest`. Use the complete release tag to pin a deployment; the shorter
+SemVer tags and `latest` are moving aliases.
 
 The workflow can also be started manually from **Actions → Release Please → Run
 workflow**. This runs the same release-pull-request calculation; it no longer
@@ -63,14 +69,11 @@ grant only the required repository access.
 
 ## Current Version
 
-The latest published GitHub Release is `v0.6.0`. The repository also contains a
-`v0.6.1` tag and matching package version on a commit that is not part of `main`.
-The Release Please manifest starts at `0.6.1` so a future release does not try to
-reuse that existing tag. The package files on `main` are updated by the next
-generated release pull request.
+As of 2026-12-07, the latest published GitHub Release is
+`nocodb-middleware-v1.0.0`, corresponding to SemVer `1.0.0`.
 
-Version `0.x.y` means the public API is not yet stable. Once the API is
-considered stable, the project can move to `1.0.0` with a major release.
+Versions `0.x.y` indicated that the public API was not yet stable. Starting at
+`1.0.0`, the project follows stable SemVer compatibility guarantees.
 
 ## Changelog
 
