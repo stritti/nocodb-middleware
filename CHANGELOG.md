@@ -4,6 +4,46 @@
 
 - configure JWT algorithms for external provider RSA/EC support ([#203](https://github.com/stritti/nocodb-middleware/issues/203)) ([3e5d0ba](https://github.com/stritti/nocodb-middleware/commit/3e5d0badd7141f530ddfad4492c1706856fdd0db))
 
+## [1.0.0](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v0.8.1...nocodb-middleware-v1.0.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** deployments with a JWT_SECRET shorter than 32 bytes or a mixed EXTERNAL_JWT_ALGORITHMS list fail at startup.
+
+### Features
+
+* **ci:** publish release images to GHCR ([#423](https://github.com/stritti/nocodb-middleware/issues/423)) ([f3cc9ae](https://github.com/stritti/nocodb-middleware/commit/f3cc9aec8a70b1ef2aa1fce0661e777c71c3a2f5))
+* configure public read resources through NocoDB ([#387](https://github.com/stritti/nocodb-middleware/issues/387)) ([ce5f7cf](https://github.com/stritti/nocodb-middleware/commit/ce5f7cfada1e2f41378f18ce4e9390c4f5aef016))
+
+
+### Bug Fixes
+
+* **auth:** enforce strong JWT secrets and a single algorithm family ([#398](https://github.com/stritti/nocodb-middleware/issues/398)) ([71d1f26](https://github.com/stritti/nocodb-middleware/commit/71d1f264a28f616817bf5630b4cee9a2dc023835))
+* **auth:** lock the bootstrap endpoint once an admin exists (M4) ([#400](https://github.com/stritti/nocodb-middleware/issues/400)) ([abc027c](https://github.com/stritti/nocodb-middleware/commit/abc027c6d3c46da0a5b03dc2066c992cddd8a1ef))
+* **auth:** only link external identities to verified, unlinked, non-admin accounts ([#396](https://github.com/stritti/nocodb-middleware/issues/396)) ([6e28ed3](https://github.com/stritti/nocodb-middleware/commit/6e28ed35b1aa246ed922e3c4d98fc770997802dd))
+* **auth:** resolve roles from user_roles instead of the JWT claim ([#395](https://github.com/stritti/nocodb-middleware/issues/395)) ([8682d75](https://github.com/stritti/nocodb-middleware/commit/8682d75f3032d7fd41387bcda2c8ff69b3e4915b))
+* **ci:** restore release checks ([#422](https://github.com/stritti/nocodb-middleware/issues/422)) ([85999ca](https://github.com/stritti/nocodb-middleware/commit/85999caca93c5461c819c5c4834f42ac6096a4a1))
+* **deps:** bump axios from 1.21.0 to 1.21.1 in the http-client group ([#380](https://github.com/stritti/nocodb-middleware/issues/380)) ([1a2f31c](https://github.com/stritti/nocodb-middleware/commit/1a2f31c92668bd505c79aee45ea7fa6ec4d78884))
+* **deps:** bump axios from 1.21.1 to 1.22.0 in the http-client group ([#417](https://github.com/stritti/nocodb-middleware/issues/417)) ([509c692](https://github.com/stritti/nocodb-middleware/commit/509c69243c2c211de1988fe86e745a701fb56245))
+* **deps:** bump express-rate-limit ([#404](https://github.com/stritti/nocodb-middleware/issues/404)) ([52a2385](https://github.com/stritti/nocodb-middleware/commit/52a23857a849ed7338c066447f1fa6163211ced2))
+* **deps:** bump express-rate-limit from 8.7.2 to 8.7.3 ([#363](https://github.com/stritti/nocodb-middleware/issues/363)) ([eda676f](https://github.com/stritti/nocodb-middleware/commit/eda676ff5fa91b229323416b807056b958a2ea8c))
+* **deps:** bump nestjs-pino from 5.3.1 to 5.3.2 in the logging group ([#405](https://github.com/stritti/nocodb-middleware/issues/405)) ([9b5105c](https://github.com/stritti/nocodb-middleware/commit/9b5105c419e28eedb90d96c0d47f7cbe9c7f3b9f))
+* **deps:** bump the nestjs group across 1 directory with 11 updates ([#375](https://github.com/stritti/nocodb-middleware/issues/375)) ([eac0f3a](https://github.com/stritti/nocodb-middleware/commit/eac0f3ac9e2e9720fbb4c6e5dc98b2f5372da32b))
+* **deps:** bump the nestjs group with 4 updates ([#378](https://github.com/stritti/nocodb-middleware/issues/378)) ([08cdf82](https://github.com/stritti/nocodb-middleware/commit/08cdf820878012aba8629aaa7b0eac8f37860670))
+* **deps:** bump the nestjs group with 4 updates ([#403](https://github.com/stritti/nocodb-middleware/issues/403)) ([f25fafa](https://github.com/stritti/nocodb-middleware/commit/f25fafa1e906aea8a2921162be124ef7d1d5b353))
+* **deps:** bump the nestjs group with 5 updates ([#389](https://github.com/stritti/nocodb-middleware/issues/389)) ([c1becc0](https://github.com/stritti/nocodb-middleware/commit/c1becc06334995aacba4cafbc4550a859f2b5bc2))
+* **deps:** bump the nestjs group with 7 updates ([#408](https://github.com/stritti/nocodb-middleware/issues/408)) ([30ccb67](https://github.com/stritti/nocodb-middleware/commit/30ccb67ffe33cb1a001009a17692dba970599eac))
+* **deps:** bump the opentelemetry group across 1 directory with 6 updates ([#374](https://github.com/stritti/nocodb-middleware/issues/374)) ([3b5bb3f](https://github.com/stritti/nocodb-middleware/commit/3b5bb3f530ba30083234b21e5cf46c730b68d1bd))
+* **deps:** bump the opentelemetry group with 5 updates ([#379](https://github.com/stritti/nocodb-middleware/issues/379)) ([726159b](https://github.com/stritti/nocodb-middleware/commit/726159b56b79242cf16418fbd00d14cfe13da910))
+* **deps:** bump the opentelemetry group with 5 updates ([#416](https://github.com/stritti/nocodb-middleware/issues/416)) ([13b28a2](https://github.com/stritti/nocodb-middleware/commit/13b28a272a537c316f943b2f74c67650343dc48c))
+* **deps:** bump the security group with 2 updates ([#381](https://github.com/stritti/nocodb-middleware/issues/381)) ([2112275](https://github.com/stritti/nocodb-middleware/commit/2112275a7f34aa7c90721c1fa4357d80cda389a5))
+* **docker:** bind NocoDB port to loopback only ([#393](https://github.com/stritti/nocodb-middleware/issues/393)) ([10461b2](https://github.com/stritti/nocodb-middleware/commit/10461b222b5ba506b16e99038ffa167a3508d2a3))
+* **nocodb:** redact the API token from failed request errors ([#399](https://github.com/stritti/nocodb-middleware/issues/399)) ([9e7cffb](https://github.com/stritti/nocodb-middleware/commit/9e7cffb48b21702df2e3b30b54b0159c4aef5857))
+* **permissions:** never apply wildcard scopes to system tables ([#394](https://github.com/stritti/nocodb-middleware/issues/394)) ([2864298](https://github.com/stritti/nocodb-middleware/commit/28642982ee5ccf8097cdaa616bf0513072262875))
+* **permissions:** shorten the permission cache TTL to 60 s and make it configurable (M6) ([#402](https://github.com/stritti/nocodb-middleware/issues/402)) ([ba6edb7](https://github.com/stritti/nocodb-middleware/commit/ba6edb722c3a6dbac8a9c9e3c60dbeda721e7c79))
+* **rate-limit:** limit per user after authentication and support trust proxy ([#397](https://github.com/stritti/nocodb-middleware/issues/397)) ([d15af96](https://github.com/stritti/nocodb-middleware/commit/d15af967afa42dbf476abd52453cbe740d7bc7f4))
+
 ## [0.8.1](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v0.8.0...nocodb-middleware-v0.8.1) (2026-11-02)
 
 
