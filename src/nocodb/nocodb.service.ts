@@ -202,9 +202,6 @@ export class NocoDBService implements OnModuleInit {
     // Must come after axiosRetry: retries need the original headers, but the
     // final error must not carry the API token into logs.
     installAxiosErrorRedaction(this.httpClient);
-    if (this.client.instance) {
-      installAxiosErrorRedaction(this.client.instance);
-    }
 
     this.logger.log(
       `HTTP client retry configured: ${retryCount} attempts, base delay ${retryBaseDelay}ms`,

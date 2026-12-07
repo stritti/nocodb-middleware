@@ -3,6 +3,8 @@ import { AddressInfo } from 'net';
 import { inspect } from 'util';
 import axios from 'axios';
 import axiosRetry from 'axios-retry';
+import { ConfigService } from '@nestjs/config';
+import { NocoDBService } from './nocodb.service';
 import {
   REDACTED,
   installAxiosErrorRedaction,
@@ -66,6 +68,27 @@ describe('axios error redaction', () => {
 
     expect(receivedTokens).toEqual([TOKEN, TOKEN, TOKEN]);
     expect(inspect(error, { depth: 10 })).not.toContain(TOKEN);
+  });
+
+  it('initializes the service and redacts failed requests after retries', async () => {
+    const config = new ConfigService({
+      nocodb: { apiUrl: baseURL, apiToken: TOKEN, baseId: 'test-base' },
+      NOCODB_RETRY_COUNT: 2,
+      NOCODB_RETRY_BASE_DELAY: 1,
+      NOCODB_RETRY_MAX_DELAY: 1,
+    });
+    const service = new NocoDBService(config);
+    service.onModuleInit();
+
+    const error: unknown = await service
+      .getHttpClient()
+      .get('/x')
+      .catch((e: unknown) => e);
+
+    expect(axios.isAxiosError(error)).toBe(true);
+    expect(receivedTokens).toEqual([TOKEN, TOKEN, TOKEN]);
+    expect(inspect(error, { depth: 10 })).not.toContain(TOKEN);
+    expect(JSON.stringify(error)).not.toContain(TOKEN);
   });
 
   it('leaves other errors untouched', () => {
