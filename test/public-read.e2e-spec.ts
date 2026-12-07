@@ -182,7 +182,7 @@ describe('Public application reads (HTTP)', () => {
   beforeAll(async () => {
     Object.assign(process.env, {
       NODE_ENV: 'test',
-      JWT_SECRET: 'public-read-test-secret',
+      JWT_SECRET: 'public-read-test-secret-at-least-32-bytes',
       AUTH_PROVIDER: 'local',
       LOG_LEVEL: 'silent',
       NOCODB_API_URL: 'http://localhost:8080',
@@ -616,7 +616,7 @@ describe('Public read rate limiting (HTTP)', () => {
   beforeAll(async () => {
     Object.assign(process.env, {
       NODE_ENV: 'test',
-      JWT_SECRET: 'public-read-test-secret',
+      JWT_SECRET: 'public-read-test-secret-at-least-32-bytes',
       AUTH_PROVIDER: 'local',
       LOG_LEVEL: 'silent',
       NOCODB_API_URL: 'http://localhost:8080',
