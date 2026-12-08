@@ -214,6 +214,32 @@ describe('Public application reads (HTTP)', () => {
     clock += 31_000;
   });
 
+  it('serves TREE_INFO without a prefix when middleware system tables use MW', async () => {
+    nocoDB.getTablePrefix.mockReturnValue('MW');
+    records.api_resources[0].table_name = 'TREE_INFO';
+    records.table_permissions[0].table_name = 'TREE_INFO';
+    records.TREE_INFO = records.trees;
+    delete records.trees;
+    try {
+      const response = await request(app.getHttpServer())
+        .get('/api/public/tree-info?page=1&take=1')
+        .expect(200);
+      expect(response.body.data).toEqual([
+        {
+          id: 1,
+          name: 'Eiche',
+          abstract: 'Baumart',
+          description: 'Beschreibung',
+          picture: [
+            { signedUrl: 'https://images.example/oak.jpg', title: 'Eiche' },
+          ],
+        },
+      ]);
+    } finally {
+      nocoDB.getTablePrefix.mockReturnValue('');
+    }
+  });
+
   it('publishes a new resource using only NocoDB configuration', async () => {
     const response = await request(app.getHttpServer())
       .get('/api/public/inventory')

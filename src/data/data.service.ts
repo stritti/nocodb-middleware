@@ -142,11 +142,7 @@ export class DataService {
 
     const meta = await this.nocoDBService.getTableByName(table);
     const prefix = this.nocoDBService.getTablePrefix();
-    if (
-      !meta?.id ||
-      meta.title !== `${prefix}${table}` ||
-      isInternalTable(meta, prefix)
-    ) {
+    if (!meta?.id || meta.title !== table || isInternalTable(meta, prefix)) {
       this.tables.delete(table);
       throw new NotFoundException(`Table '${table}' not found`);
     }

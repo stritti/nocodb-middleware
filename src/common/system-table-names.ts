@@ -1,6 +1,7 @@
 /**
  * Logical (unprefixed) names of the middleware's system tables in NocoDB.
- * Permissions and data access always refer to tables by these logical names.
+ * Internal lookups and system permissions use these names; external table
+ * references use their exact NocoDB titles.
  */
 export const SYSTEM_TABLE_NAMES = {
   USERS: 'users',

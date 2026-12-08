@@ -143,6 +143,54 @@ describe('DataService', () => {
   });
 
   describe('table lookup', () => {
+    it.each(['customers', 'MWcustomers'])(
+      'reads and writes external table %s by its exact name with a system prefix',
+      async (name) => {
+        nocodb.getTablePrefix.mockReturnValue('MW');
+        nocodb.getTableByName.mockResolvedValue({
+          id: 'tbl_customers',
+          title: name,
+        });
+
+        await expect(service.read(name, 1)).resolves.toEqual({
+          id: 1,
+          Name: 'Alice',
+        });
+        await expect(
+          service.update(name, 1, { Name: 'Carol' }),
+        ).resolves.toEqual({
+          id: 1,
+          Name: 'Carol',
+        });
+      },
+    );
+
+    it('does not accept a prefix-stripped alias for an external table', async () => {
+      nocodb.getTablePrefix.mockReturnValue('MW');
+      nocodb.getTableByName.mockResolvedValue({
+        id: 'tbl_customers',
+        title: 'MWcustomers',
+      });
+
+      await expect(service.read('customers', 1)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(nocodb.read).not.toHaveBeenCalled();
+    });
+
+    it('continues hiding prefixed system tables even when their full title is requested', async () => {
+      nocodb.getTablePrefix.mockReturnValue('MW');
+      nocodb.getTableByName.mockResolvedValue({
+        id: 'sys_users',
+        title: 'MWusers',
+      });
+
+      await expect(service.read('MWusers', 1)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(nocodb.read).not.toHaveBeenCalled();
+    });
+
     it.each(['nc_registry_fields', 'api_resource_fields'])(
       'denies protected table identity reached as %s for reads and writes',
       async (name) => {
