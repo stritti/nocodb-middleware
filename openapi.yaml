@@ -447,7 +447,7 @@ paths:
         - name: table
           required: true
           in: path
-          description: Table name in NocoDB (without prefix)
+          description: Exact external table title in NocoDB (system prefix is not applied)
           schema:
             example: customers
             type: string
@@ -506,7 +506,7 @@ paths:
         - name: table
           required: true
           in: path
-          description: Table name in NocoDB (without prefix)
+          description: Exact external table title in NocoDB (system prefix is not applied)
           schema:
             example: customers
             type: string
@@ -558,7 +558,7 @@ paths:
         - name: table
           required: true
           in: path
-          description: Table name in NocoDB (without prefix)
+          description: Exact external table title in NocoDB (system prefix is not applied)
           schema:
             example: customers
             type: string
@@ -606,7 +606,7 @@ paths:
         - name: table
           required: true
           in: path
-          description: Table name in NocoDB (without prefix)
+          description: Exact external table title in NocoDB (system prefix is not applied)
           schema:
             example: customers
             type: string
@@ -662,7 +662,7 @@ paths:
         - name: table
           required: true
           in: path
-          description: Table name in NocoDB (without prefix)
+          description: Exact external table title in NocoDB (system prefix is not applied)
           schema:
             example: customers
             type: string

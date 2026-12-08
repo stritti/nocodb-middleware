@@ -158,7 +158,7 @@ export class ResourceRegistryService {
         throw new Error('Invalid resource table');
       const table = await this.nocoDB.getTableByName(tableName);
       const prefix = this.nocoDB.getTablePrefix();
-      if (!table || table.title !== `${prefix}${tableName}`)
+      if (!table || table.title !== tableName)
         throw new Error('Resource target does not match permission table');
       const metadata = await this.nocoDB.getTableMetadata(table.id);
       if (isInternalTable(table, prefix) || isInternalTable(metadata, prefix))

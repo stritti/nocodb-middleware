@@ -215,18 +215,39 @@ describe('NocoDBService against NocoDB v3', () => {
   describe('table prefix', () => {
     const prefixed = createService('app_');
 
-    it('creates and finds tables under the prefixed name', async () => {
+    it('creates and finds external tables unchanged by the system prefix', async () => {
       const table = await prefixed.createTable('orders', 'orders', [
         { title: 'total', type: 'Number' },
       ]);
 
+      expect(table.title).toBe('orders');
       await expect(prefixed.getTableByName('orders')).resolves.toEqual(
         expect.objectContaining({ id: table.id }),
       );
-      await expect(nocodb.getTableByName('app_orders')).resolves.toEqual(
+      await expect(createService().getTableByName('orders')).resolves.toEqual(
         expect.objectContaining({ id: table.id }),
       );
-      await expect(nocodb.getTableByName('orders')).resolves.toBeNull();
+      await expect(prefixed.getTableByName('app_orders')).resolves.toBeNull();
+    });
+
+    it('still creates and resolves middleware-owned tables with their prefix', async () => {
+      const table = await prefixed.createTable(
+        'api_resources',
+        'API Resources',
+        [{ title: 'resource_name', type: 'SingleLineText' }],
+      );
+
+      expect(table.title).toBe('app_api_resources');
+      await expect(
+        prefixed.getTableByName('api_resources'),
+      ).resolves.toMatchObject({
+        id: table.id,
+      });
+      await expect(
+        createService().getTableByName('app_api_resources'),
+      ).resolves.toMatchObject({
+        id: table.id,
+      });
     });
   });
 });

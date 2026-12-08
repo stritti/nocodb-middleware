@@ -44,7 +44,7 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
       NOCODB_API_URL: process.env.NOCODB_IT_URL,
       NOCODB_API_TOKEN: process.env.NOCODB_IT_TOKEN,
       NOCODB_BASE_ID: process.env.NOCODB_IT_BASE_ID,
-      NOCODB_TABLE_PREFIX: 'mw_',
+      NOCODB_TABLE_PREFIX: 'MW',
       NOCODB_RETRY_COUNT: '0',
       CORS_ORIGINS: 'http://localhost:3000',
     });
@@ -86,6 +86,7 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
       for (const [name, fields] of Object.entries(expected)) {
         const table = await nocodb.getTableByName(name);
         expect(table).not.toBeNull();
+        expect(table!.title).toBe(`MW${name}`);
         const meta = await nocodb.getTableMetadata(table!.id);
         expect(meta.fields?.map((f) => f.title)).toEqual(
           expect.arrayContaining(fields),
@@ -286,7 +287,7 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
     });
   });
 
-  it('lists user tables by logical name in the table catalog', async () => {
+  it('lists external tables by their exact title in the table catalog', async () => {
     await nocodb.createTable('customers', 'Customers', [
       { title: 'name', type: 'SingleLineText' },
     ]);
@@ -296,16 +297,21 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
       .set('Authorization', `Bearer ${token(adminUserId, ['admin'])}`)
       .expect(200);
 
-    expect(response.body).toEqual([
-      expect.objectContaining({
-        tableName: 'customers',
-        title: 'mw_customers',
-      }),
-    ]);
+    expect(response.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          tableName: 'customers',
+          title: 'customers',
+        }),
+      ]),
+    );
+    expect(response.body).not.toContainEqual(
+      expect.objectContaining({ tableName: 'MWusers' }),
+    );
   });
 
   describe('data API', () => {
-    // runs after the catalog test, which creates mw_customers with field 'name'
+    // runs after the catalog test, which creates customers with field 'name'
     const withScope = (scope: string[]) =>
       `Bearer ${jwt.sign({ sub: adminUserId, scope }, JWT_SECRET, { expiresIn: '10m' })}`;
 
@@ -316,9 +322,9 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
         .expect(403);
     });
 
-    it('hides system tables', () => {
+    it.each(['users', 'MWusers'])('hides system table %s', (table) => {
       return http()
-        .get('/api/data/users')
+        .get(`/api/data/${table}`)
         .set('Authorization', withScope(['*:*']))
         .expect(404);
     });
@@ -408,5 +414,59 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
         .send({ name: 'Bob', Id: 5 })
         .expect(400);
     });
+  });
+
+  it('serves unprefixed TREE_INFO while system tables keep MW and anonymous permissions stay explicit', async () => {
+    const table = await nocodb.createTable('TREE_INFO', 'Tree information', [
+      { title: 'Name', type: 'SingleLineText' },
+      { title: 'InternalNotes', type: 'SingleLineText' },
+    ]);
+    expect(table.title).toBe('TREE_INFO');
+    const tree = await nocodb.create(table.id, {
+      Name: 'Eiche',
+      InternalNotes: 'not public',
+    });
+    const resources = (await nocodb.getTableByName('api_resources'))!;
+    const fields = (await nocodb.getTableByName('api_resource_fields'))!;
+    const resource = await nocodb.create(resources.id, {
+      resource_name: 'tree-info',
+      table_name: 'TREE_INFO',
+      enabled: true,
+    });
+    await nocodb.create(fields.id, {
+      resource_id: Number(resource.id),
+      source_field: 'Name',
+      response_field: 'name',
+      normalization: 'none',
+    });
+
+    await http().get('/api/public/tree-info?page=1&take=1').expect(403);
+
+    const roles = (await nocodb.getTableByName('roles'))!;
+    const anonymous = (await nocodb.findOne(
+      roles.id,
+      filterEq('role_name', 'anonymous'),
+    ))!;
+    const permissions = (await nocodb.getTableByName('table_permissions'))!;
+    await nocodb.create(permissions.id, {
+      role_id: Number(anonymous.id),
+      table_name: 'TREE_INFO',
+      can_read: true,
+      can_create: false,
+      can_update: false,
+      can_delete: false,
+    });
+    const response = await http()
+      .get('/api/public/tree-info?page=1&take=1')
+      .expect(200);
+    expect(response.body).toEqual({
+      data: [{ id: Number(tree.id), name: 'Eiche' }],
+      meta: { page: 1, take: 1, total: 1, pageCount: 1 },
+    });
+    expect(
+      (await nocodb.listTables()).some(
+        (entry) => entry.title === 'MWTREE_INFO',
+      ),
+    ).toBe(false);
   });
 });

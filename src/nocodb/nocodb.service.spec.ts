@@ -347,6 +347,33 @@ describe('NocoDBService', () => {
       await expect(service.tableExists('missing')).resolves.toBe(false);
     });
 
+    it.each(['TREE_INFO', 'nc_orders'])(
+      'resolves external table %s by its exact title despite the system prefix',
+      async (name) => {
+        mockHttpClient.get.mockResolvedValue({
+          data: {
+            list: [
+              { id: 'prefixed', title: `nc_${name}` },
+              { id: 'external', title: name },
+            ],
+          },
+        });
+
+        await expect(service.getTableByName(name)).resolves.toEqual({
+          id: 'external',
+          title: name,
+        });
+      },
+    );
+
+    it('does not silently resolve an external table to a prefixed namesake', async () => {
+      mockHttpClient.get.mockResolvedValue({
+        data: { list: [{ id: 'other', title: 'nc_TREE_INFO' }] },
+      });
+
+      await expect(service.getTableByName('TREE_INFO')).resolves.toBeNull();
+    });
+
     it('falls back to the physical table name of older NocoDB versions', async () => {
       mockHttpClient.get.mockResolvedValue({
         data: { list: [{ id: 't3', title: 'Users', table_name: 'nc_users' }] },
@@ -436,6 +463,20 @@ describe('NocoDBService', () => {
         title: 'nc_users',
         description: 'Users',
         fields: [{ title: 'username', type: 'SingleLineText' }],
+      });
+    });
+
+    it('creates external tables without applying the system prefix', async () => {
+      mockHttpClient.post.mockResolvedValue({ data: { id: 'new' } });
+
+      await service.createTable('TREE_INFO', 'Tree information', [
+        { title: 'Name', type: 'SingleLineText' },
+      ]);
+
+      expect(mockHttpClient.post).toHaveBeenCalledWith(`${META}/tables`, {
+        title: 'TREE_INFO',
+        description: 'Tree information',
+        fields: [{ title: 'Name', type: 'SingleLineText' }],
       });
     });
 

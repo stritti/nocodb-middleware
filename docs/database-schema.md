@@ -71,7 +71,7 @@ Beim Start wird die Rolle `admin` sichergestellt.
 | Feld | Typ | Zweck |
 |---|---|---|
 | `role_id` | Number | `Id` der Rolle |
-| `table_name` | SingleLineText | **logischer** Tabellenname (ohne Präfix), für den die Rechte gelten |
+| `table_name` | SingleLineText | Exakter Titel der Fachtabelle; bei internen Tabellen der logische Systemname |
 | `can_create` | Checkbox | CREATE erlaubt |
 | `can_read` | Checkbox | READ erlaubt |
 | `can_update` | Checkbox | UPDATE erlaubt |
@@ -103,13 +103,24 @@ Den ersten Admin-Benutzer legt `POST /api/bootstrap/admin` an (siehe [API](./api
 
 ## Table Prefix
 
-Mit `NOCODB_TABLE_PREFIX` sucht und erstellt die Middleware Tabellen unter dem präfixierten **Titel**, arbeitet intern und in der API aber mit den logischen Namen.
+`NOCODB_TABLE_PREFIX` gilt ausschließlich für die sieben Middleware-Systemtabellen:
+`users`, `roles`, `user_roles`, `table_permissions`, `api_resources`,
+`api_resource_fields` und `api_resource_filters`. Interne Lookups und
+Systemrechte verwenden weiterhin deren logische Namen.
 
 - Konfiguration: `NOCODB_TABLE_PREFIX=app_`
-- Tabellen in NocoDB: `app_users`, `app_roles`, `app_user_roles`, `app_table_permissions`
-- In `table_permissions.table_name`, im Tabellenkatalog und in der Daten-API: `users`, `customers`, …
+- Systemtabellen in NocoDB: `app_users`, `app_roles`, `app_user_roles`, `app_table_permissions`, `app_api_resources`, `app_api_resource_fields`, `app_api_resource_filters`
+- Eine Fachtabelle `TREE_INFO` bleibt `TREE_INFO`; sie muss nicht `app_TREE_INFO` heißen.
+- Ressourcen, Rechte und Daten-API referenzieren Fachtabellen über ihren exakten Titel, z. B. `table_name=TREE_INFO` und `/api/data/TREE_INFO`.
+- Der Tabellenkatalog liefert Fachtabellennamen unverändert. Systemtabellen bleiben unter ihren logischen und präfixierten Namen verborgen.
 
-Eigene Tabellen sind bei gesetztem Präfix nur erreichbar, wenn ihr Titel das Präfix trägt.
+Es gibt keinen stillen Fallback zwischen `TREE_INFO` und `app_TREE_INFO`.
+Falls eine Fachtabelle bereits einen präfixierten Titel wie `app_customers`
+besitzt, bleibt dieser unverändert; Ressourcen, Tabellenrechte und API-Aufrufe
+müssen dann ausdrücklich `app_customers` verwenden. Frühere Versionen haben
+das Präfix fälschlich auf alle Tabellen angewendet. Beim Upgrade werden weder
+Tabellen umbenannt noch Berechtigungen automatisch erweitert. Bestehende
+Referenzen auf solche Fachtabellen gegebenenfalls auf den vollen Titel anpassen.
 
 ## Umstieg von früheren Versionen
 

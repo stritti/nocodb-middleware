@@ -28,7 +28,7 @@ describe('TableCatalogService', () => {
     };
     const service = new TableCatalogService(nocodb as unknown as NocoDBService);
     await expect(service.listExternalTables()).resolves.toEqual([
-      { id: 'external', tableName: 'products', title: 'app_products' },
+      { id: 'external', tableName: 'app_products', title: 'app_products' },
     ]);
   });
 
@@ -40,7 +40,7 @@ describe('TableCatalogService', () => {
       'app_inventory',
     ]);
     await expect(service.listExternalTables()).resolves.toEqual([
-      { id: 't3', tableName: 'inventory', title: 'app_inventory' },
+      { id: 't3', tableName: 'app_inventory', title: 'app_inventory' },
     ]);
   });
 
@@ -53,7 +53,7 @@ describe('TableCatalogService', () => {
     ]);
   });
 
-  it('returns logical names without the prefix, usable with the data API', async () => {
+  it('preserves actual external table names while hiding prefixed system tables', async () => {
     const service = serviceWith('app_', [
       'app_customers',
       'app_users',
@@ -61,7 +61,7 @@ describe('TableCatalogService', () => {
     ]);
 
     await expect(service.listExternalTables()).resolves.toEqual([
-      { id: 't0', tableName: 'customers', title: 'app_customers' },
+      { id: 't0', tableName: 'app_customers', title: 'app_customers' },
     ]);
   });
 
@@ -82,12 +82,20 @@ describe('TableCatalogService', () => {
     ]);
   });
 
-  it('omits tables outside the configured prefix', async () => {
-    const service = serviceWith('app_', ['app_customers', 'legacy']);
+  it('includes external tables without the system prefix and keeps names distinct', async () => {
+    const service = serviceWith('MW', [
+      'TREE_INFO',
+      'MWTREE_INFO',
+      'MWusers',
+      'users',
+    ]);
 
     const tables = await service.listExternalTables();
 
-    expect(tables.map((t) => t.tableName)).toEqual(['customers']);
+    expect(tables.map((t) => t.tableName)).toEqual([
+      'TREE_INFO',
+      'MWTREE_INFO',
+    ]);
   });
 
   it('skips malformed table entries', async () => {
