@@ -30,7 +30,8 @@ import { RECORD_SCHEMA, RecordListDto } from './dto/record-response.dto';
 
 const TABLE_PARAM = {
   name: 'table',
-  description: 'Table name in NocoDB (without prefix)',
+  description:
+    'Exact external table title in NocoDB (system prefix is not applied)',
   example: 'customers',
 };
 

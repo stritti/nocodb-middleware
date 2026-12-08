@@ -15,11 +15,9 @@ export class TableCatalogService {
   constructor(private readonly nocoDBService: NocoDBService) {}
 
   /**
-   * Tables available to clients. `tableName` is the logical name (without the
-   * configured prefix) used by the data API and in table permissions. With a
-   * prefix, only tables carrying it are listed, because only those can be
-   * resolved by name. Tables whose name violates the table name rule are
-   * omitted: no permission could be granted for them.
+   * External table names are their exact NocoDB titles, unchanged by the
+   * system prefix. Internal tables and names that cannot be used for
+   * permissions or data access are omitted.
    */
   async listExternalTables(): Promise<TableCatalogItemDto[]> {
     const prefix = this.nocoDBService.getTablePrefix();
@@ -30,10 +28,9 @@ export class TableCatalogService {
         .map((table) => this.normalizeTableMeta(table))
         .filter((table): table is TableEntry => table !== null)
         .filter((table) => !isInternalTable(table, prefix))
-        .filter((table) => table.title.startsWith(prefix))
         .map((table) => ({
           id: String(table.id),
-          tableName: table.title.slice(prefix.length),
+          tableName: table.title,
           title: table.title,
         }))
         // same rule as table permissions and the data API

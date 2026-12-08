@@ -20,6 +20,7 @@ import {
   NocoRecordResponse,
 } from './nocodb.types';
 import { installAxiosErrorRedaction } from './axios-redaction.util';
+import { SYSTEM_TABLES } from '../common/system-table-names';
 
 // ─── NocoDB v3 API paths ────────────────────────────────────────────────────
 // https://nocodb.com/apis/v3/meta and https://nocodb.com/apis/v3/data
@@ -259,8 +260,10 @@ export class NocoDBService implements OnModuleInit {
 
   // ── Meta API – tables and fields ──────────────────────────────────────────
 
-  private getPrefixedTableName(tableName: string): string {
-    return `${this.tablePrefix}${tableName}`;
+  private resolveTableTitle(tableName: string): string {
+    return SYSTEM_TABLES.has(tableName)
+      ? `${this.tablePrefix}${tableName}`
+      : tableName;
   }
 
   /** Table with its fields. */
@@ -322,53 +325,52 @@ export class NocoDBService implements OnModuleInit {
   }
 
   /**
-   * Find a table by its (unprefixed) name. Tables are matched by title, which
-   * is how NocoDB v3 identifies them; the physical `table_name` is accepted
-   * as a fallback for older NocoDB versions.
+   * Find a table by name. Only middleware system names receive the configured
+   * prefix; external titles are used unchanged. The physical `table_name` is
+   * accepted as a fallback for older NocoDB versions.
    */
   async getTableByName(
     tableName: string,
     tables?: readonly NocoTableMeta[],
   ): Promise<NocoTableMeta | null> {
-    const prefixedName = this.getPrefixedTableName(tableName);
+    const resolvedTitle = this.resolveTableTitle(tableName);
     try {
       const availableTables = tables ?? (await this.listTablesCached());
       const table =
-        availableTables.find((t) => t.title === prefixedName) ??
-        availableTables.find((t) => t.table_name === prefixedName) ??
+        availableTables.find((t) => t.title === resolvedTitle) ??
+        availableTables.find((t) => t.table_name === resolvedTitle) ??
         null;
       if (!table) {
-        this.logger.warn(`Table ${prefixedName} not found`);
+        this.logger.warn(`Table ${resolvedTitle} not found`);
       }
       return table;
     } catch (error) {
-      this.logger.error(`Error getting table ${prefixedName}:`, error);
+      this.logger.error(`Error getting table ${resolvedTitle}:`, error);
       throw error;
     }
   }
 
   /**
-   * Create a new table in the base. The table is titled with the prefixed
-   * `tableName` so {@link getTableByName} can find it; `title` is kept for
-   * API compatibility and stored as the table description.
+   * Create a table, applying the prefix only to middleware system names.
+   * `title` is kept for API compatibility and stored as the description.
    */
   async createTable(
     tableName: string,
     title: string,
     fields: NocoFieldDefinition[] = [],
   ): Promise<NocoTableMeta> {
-    const prefixedName = this.getPrefixedTableName(tableName);
+    const resolvedTitle = this.resolveTableTitle(tableName);
     try {
       const response = await this.httpClient.post(TABLES_PATH(this.baseId), {
-        title: prefixedName,
+        title: resolvedTitle,
         description: title !== tableName ? title : undefined,
         fields,
       });
       this.invalidateTableListCache();
-      this.logger.log(`Table ${prefixedName} created successfully`);
+      this.logger.log(`Table ${resolvedTitle} created successfully`);
       return response.data as NocoTableMeta;
     } catch (error) {
-      this.logger.error(`Error creating table ${prefixedName}:`, error);
+      this.logger.error(`Error creating table ${resolvedTitle}:`, error);
       throw error;
     }
   }

@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { ResourceRegistryService } from './resource-registry.service';
 import { NocoDBService } from '../nocodb/nocodb.service';
 import { NocoRecord } from '../nocodb/nocodb.types';
+import { SYSTEM_TABLES } from '../common/system-table-names';
 
 describe('ResourceRegistryService resource links', () => {
   async function registry(field: NocoRecord, filter?: NocoRecord) {
@@ -36,6 +37,8 @@ describe('ResourceRegistryService resource links', () => {
           ]
         : [],
     };
+    const tableTitle = (name: string) =>
+      SYSTEM_TABLES.has(name) ? `mw_${name}` : name;
     const module = await Test.createTestingModule({
       providers: [
         ResourceRegistryService,
@@ -44,11 +47,11 @@ describe('ResourceRegistryService resource links', () => {
           useValue: {
             getTablePrefix: () => 'mw_',
             getTableByName: (name: string) =>
-              Promise.resolve({ id: name, title: `mw_${name}` }),
+              Promise.resolve({ id: name, title: tableTitle(name) }),
             getTableMetadata: (id: string) =>
               Promise.resolve({
                 id,
-                title: `mw_${id}`,
+                title: tableTitle(id),
                 fields: [{ title: 'Name' }, { title: 'Category' }],
               }),
             list: (id: string) => Promise.resolve({ list: rows[id] }),

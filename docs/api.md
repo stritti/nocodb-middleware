@@ -69,8 +69,11 @@ Vorhandene numerische `resource_id`-Zuordnungen werden beim Start automatisch
 [Tabellen-Schema](./database-schema.md#upgrade-der-öffentlichen-ressourcen).
 
 `resource_name` muss `[a-z][a-z0-9-]{0,62}` entsprechen und eindeutig sein.
-`table_name` ist der tatsächliche logische Tabellenname ohne Präfix, derselbe
-Name wie in `table_permissions`. Interne Tabellen sind auch unter anderen
+`table_name` ist der exakte Titel der Fachtabelle in NocoDB, derselbe Name
+wie in `table_permissions`. `NOCODB_TABLE_PREFIX` gilt nur für die internen
+Middleware-Tabellen, nicht für das Ressourcenziel. Bei Präfix `MW` bleibt
+eine Ressource auf `TREE_INFO` daher auf `TREE_INFO` gerichtet.
+Interne Tabellen sind auch unter anderen
 Ressourcennamen verboten. Quellfelder müssen existieren; ihre Titel dürfen
 wie Tabellennamen Buchstaben, Ziffern, Leerzeichen, `_` und `-` enthalten.
 
@@ -279,17 +282,17 @@ curl http://localhost:3000/api/meta/tables \
   -H "Authorization: Bearer <jwt>"
 ```
 
-Antwort: `[{ "id": "m1a2b3", "tableName": "customers", "title": "app_customers" }]`
+Antwort: `[{ "id": "m1a2b3", "tableName": "customers", "title": "customers" }]`
 
-- `tableName` ist der **logische** Name ohne `NOCODB_TABLE_PREFIX`. Diesen Namen verwenden Tabellenrechte (`tableName` in `/admin/permissions/table-permissions`).
+- `tableName` ist der **exakte Titel der Fachtabelle** in NocoDB. Diesen Namen verwenden Tabellenrechte (`tableName` in `/admin/permissions/table-permissions`). Das Systempräfix wird weder ergänzt noch entfernt.
 - Erlaubt sind Tabellennamen aus Buchstaben, Ziffern, Leerzeichen, `_` und `-` (1–255 Zeichen, ohne Leerzeichen am Anfang oder Ende), z. B. `Customer Orders`. Dieselbe Regel gilt für Tabellenrechte. Tabellen mit anderen Zeichen im Namen (etwa `"` oder `/`) erscheinen nicht im Katalog, weil sich für sie keine Rechte vergeben lassen.
 - `title` ist der Tabellentitel in NocoDB.
-- Systemtabellen (`users`, `roles`, `user_roles`, `table_permissions`, `api_resources`, `api_resource_fields`, `api_resource_filters`) werden nicht gelistet. Bei gesetztem Präfix erscheinen nur Tabellen mit diesem Präfix.
+- Systemtabellen (`users`, `roles`, `user_roles`, `table_permissions`, `api_resources`, `api_resource_fields`, `api_resource_filters`) werden weder unter ihrem logischen noch unter ihrem präfixierten Namen gelistet. Fachtabellen benötigen kein Präfix.
 
 ### Daten-API (Records)
 
-Generischer CRUD-Zugriff auf eigene NocoDB-Tabellen. `:table` ist der Tabellenname ohne Präfix.
-Er muss dem tatsächlichen logischen Tabellentitel entsprechen; physische
+Generischer CRUD-Zugriff auf eigene NocoDB-Tabellen. `:table` ist der exakte
+Tabellentitel in NocoDB, unabhängig von `NOCODB_TABLE_PREFIX`. Physische
 Aliasnamen werden hier nicht auf andere Tabellen umgeleitet. Die aufgelösten
 Titel und physischen Namen werden zusätzlich auf Systemtabellen geprüft.
 

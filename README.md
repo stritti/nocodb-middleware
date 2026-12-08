@@ -83,6 +83,11 @@ PORT=3000
 LOG_DIR=logs
 ```
 
+`NOCODB_TABLE_PREFIX` applies only to middleware-owned system tables. For example,
+`MW` creates `MWusers` and `MWapi_resources`, while an existing external table
+`TREE_INFO` keeps its name. Use that exact external title in resource definitions,
+table permissions and data API requests; no prefix is added or removed.
+
 Additional variables such as `BOOTSTRAP_ADMIN_TOKEN`, `NOCODB_BOOTSTRAP_ADMIN_USERNAME`, `OTEL_ENABLED`, `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `LOG_LEVEL` are documented in `.env.example`.
 
 ### 3. Run the application
