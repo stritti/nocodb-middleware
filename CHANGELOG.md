@@ -4,6 +4,13 @@
 
 - configure JWT algorithms for external provider RSA/EC support ([#203](https://github.com/stritti/nocodb-middleware/issues/203)) ([3e5d0ba](https://github.com/stritti/nocodb-middleware/commit/3e5d0badd7141f530ddfad4492c1706856fdd0db))
 
+## [1.1.1](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v1.1.0...nocodb-middleware-v1.1.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **nocodb:** recognize junction-backed resource relations ([#428](https://github.com/stritti/nocodb-middleware/issues/428)) ([85e36d3](https://github.com/stritti/nocodb-middleware/commit/85e36d3e8a35bf8f619554f5d0a5d180119b7566))
+
 ## [1.1.0](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v1.0.0...nocodb-middleware-v1.1.0) (2026-12-08)
 
 
