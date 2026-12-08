@@ -9,7 +9,7 @@ import { NocoFieldDefinition, NocoRecord } from './nocodb.types';
 interface FakeTable {
   id: string;
   title: string;
-  fields: NocoFieldDefinition[];
+  fields: (NocoFieldDefinition & { id?: string })[];
   records: NocoRecord[];
 }
 
@@ -38,9 +38,47 @@ function createFakeNocoDB(existing: FakeTable[] = []) {
       },
     ),
     createColumn: jest.fn((id: string, field: NocoFieldDefinition) => {
-      byId().get(id)!.fields.push(field);
+      byId()
+        .get(id)!
+        .fields.push({ ...field, id: `c_${id}_${field.title}` });
+      if (field.options?.relation_type === 'hm') {
+        const related = byId().get(String(field.options.related_table_id))!;
+        related.fields.push({
+          id: `c_${related.id}_inverse`,
+          title: byId().get(id)!.title,
+          type: 'LinkToAnotherRecord',
+          options: { relation_type: 'bt', related_table_id: id },
+        });
+      }
       return Promise.resolve({});
     }),
+    updateColumn: jest.fn((id: string, field: { title: string }) => {
+      const existing = [...tables.values()]
+        .flatMap((table) => table.fields)
+        .find((column) => column.id === id)!;
+      Object.assign(existing, field);
+      return Promise.resolve(existing);
+    }),
+    listAll: jest.fn((id: string) =>
+      Promise.resolve([...byId().get(id)!.records]),
+    ),
+    read: jest.fn((id: string, recordId: number) =>
+      Promise.resolve(
+        byId()
+          .get(id)!
+          .records.find((row) => row.id === recordId) ?? null,
+      ),
+    ),
+    linkRecord: jest.fn(
+      (id: string, fieldId: string, recordId: number, targetId: number) => {
+        const table = byId().get(id)!;
+        const field = table.fields.find((column) => column.id === fieldId)!;
+        table.records.find((row) => row.id === recordId)![field.title] = {
+          id: targetId,
+        };
+        return Promise.resolve();
+      },
+    ),
     list: jest.fn((id: string, options: { where?: string }) =>
       Promise.resolve({
         list: byId()
@@ -95,7 +133,7 @@ describe('DatabaseInitializationService', () => {
     for (const definition of SYSTEM_TABLE_DEFINITIONS) {
       const table = fake.tables.get(definition.tableName);
       expect(table?.fields.map((f) => f.title)).toEqual(
-        definition.fields.map((f) => f.title),
+        expect.arrayContaining(definition.fields.map((f) => f.title)),
       );
     }
   });
@@ -127,7 +165,10 @@ describe('DatabaseInitializationService', () => {
     }
     expect(fake.tables.get('api_resource_fields')?.fields).toEqual(
       expect.arrayContaining([
-        { title: 'resource_id', type: 'Number' },
+        expect.objectContaining({
+          title: 'resource',
+          type: 'LinkToAnotherRecord',
+        }),
         { title: 'response_field', type: 'SingleLineText' },
         { title: 'default_json', type: 'LongText' },
       ]),
@@ -167,6 +208,111 @@ describe('DatabaseInitializationService', () => {
     expect(fake.createColumn).toHaveBeenCalledWith(
       't_users',
       expect.objectContaining({ title: 'password_hash' }),
+    );
+  });
+
+  function legacyConfiguration() {
+    return createFakeNocoDB([
+      {
+        id: 't_api_resources',
+        title: 'api_resources',
+        fields: [{ title: 'resource_name', type: 'SingleLineText' }],
+        records: [{ id: 7, resource_name: 'inventory', enabled: false }],
+      },
+      ...['api_resource_fields', 'api_resource_filters'].map((name) => ({
+        id: `t_${name}`,
+        title: name,
+        fields: [{ title: 'resource_id', type: 'Number' }],
+        records: [{ id: 1, resource_id: '7' }],
+      })),
+    ]);
+  }
+
+  it('migrates existing associations once and does not restore an unlinked resource', async () => {
+    const fake = legacyConfiguration();
+    await serviceFor(fake).onModuleInit();
+
+    for (const name of ['api_resource_fields', 'api_resource_filters']) {
+      const row = fake.tables.get(name)!.records[0];
+      expect(row).toMatchObject({ resource: { id: 7 }, resource_id: null });
+      row.resource = null;
+    }
+
+    await serviceFor(fake).onModuleInit();
+    for (const name of ['api_resource_fields', 'api_resource_filters']) {
+      expect(fake.tables.get(name)!.records[0].resource).toBeNull();
+      expect(
+        fake.tables
+          .get(name)!
+          .fields.filter((field) => field.title === 'resource'),
+      ).toHaveLength(1);
+    }
+    expect(fake.tables.get('api_resources')!.records[0].enabled).toBe(false);
+  });
+
+  it('validates all legacy associations before migrating any records', async () => {
+    const fake = legacyConfiguration();
+    fake.tables.get('api_resource_filters')!.records[0].resource_id = 999;
+
+    await expect(serviceFor(fake).onModuleInit()).rejects.toThrow(/resource/i);
+    expect(fake.tables.get('api_resource_fields')!.records[0]).toEqual({
+      id: 1,
+      resource_id: '7',
+    });
+  });
+
+  it('resumes a migration interrupted after linking but before clearing the legacy ID', async () => {
+    const fake = legacyConfiguration();
+    fake.update.mockRejectedValueOnce(new Error('Interrupted'));
+    await expect(serviceFor(fake).onModuleInit()).rejects.toThrow(
+      'Interrupted',
+    );
+    expect(fake.tables.get('api_resource_fields')!.records[0]).toMatchObject({
+      resource: { id: 7 },
+      resource_id: '7',
+    });
+
+    await serviceFor(fake).onModuleInit();
+    expect(fake.tables.get('api_resource_fields')!.records[0]).toMatchObject({
+      resource: { id: 7 },
+      resource_id: null,
+    });
+  });
+
+  it('rejects conflicting numeric and linked associations without overwriting them', async () => {
+    const fake = legacyConfiguration();
+    fake.tables.get('api_resources')!.records.push({
+      id: 8,
+      resource_name: 'other',
+    });
+    const row = fake.tables.get('api_resource_fields')!.records[0];
+    row.resource = { id: 8, fields: { resource_name: 'other' } };
+
+    await expect(serviceFor(fake).onModuleInit()).rejects.toThrow(/resource/i);
+    expect(row).toMatchObject({ resource_id: '7', resource: { id: 8 } });
+  });
+
+  it('refuses an incompatible resource field instead of creating a second relation', async () => {
+    const fake = legacyConfiguration();
+    fake.tables.get('api_resource_fields')!.fields.push({
+      title: 'resource',
+      type: 'SingleLineText',
+    });
+
+    await expect(serviceFor(fake).onModuleInit()).rejects.toThrow(/resource/i);
+    expect(fake.tables.get('api_resource_fields')!.records[0].resource_id).toBe(
+      '7',
+    );
+  });
+
+  it('propagates relation creation failures instead of reporting successful initialization', async () => {
+    const fake = createFakeNocoDB();
+    fake.createColumn.mockRejectedValueOnce(
+      new Error('Relation creation failed'),
+    );
+
+    await expect(serviceFor(fake).onModuleInit()).rejects.toThrow(
+      'Relation creation failed',
     );
   });
 
