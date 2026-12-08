@@ -4,6 +4,18 @@
 
 - configure JWT algorithms for external provider RSA/EC support ([#203](https://github.com/stritti/nocodb-middleware/issues/203)) ([3e5d0ba](https://github.com/stritti/nocodb-middleware/commit/3e5d0badd7141f530ddfad4492c1706856fdd0db))
 
+## [1.1.0](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v1.0.0...nocodb-middleware-v1.1.0) (2026-12-08)
+
+
+### Features
+
+* **public-read:** link resource configuration tables ([#425](https://github.com/stritti/nocodb-middleware/issues/425)) ([327287f](https://github.com/stritti/nocodb-middleware/commit/327287f0006a41f0de3460c44ff8b12bb2bb124b))
+
+
+### Bug Fixes
+
+* **nocodb:** restrict table prefixes to middleware system tables ([#426](https://github.com/stritti/nocodb-middleware/issues/426)) ([b84546a](https://github.com/stritti/nocodb-middleware/commit/b84546a4c51060f5e2b8a8c44b743c1000129f4f))
+
 ## [1.0.0](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v0.8.1...nocodb-middleware-v1.0.0) (2026-12-07)
 
 
