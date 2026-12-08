@@ -13,6 +13,7 @@ import { TelemetryService } from '../tracing/telemetry.service';
 import { NocoDBException } from './exceptions/nocodb.exception';
 import {
   NocoFieldDefinition,
+  NocoFieldMeta,
   NocoTableMeta,
   NocoRecord,
   NocoRecordListResponse,
@@ -390,6 +391,48 @@ export class NocoDBService implements OnModuleInit {
       return response.data as NocoRecordResponse;
     } catch (error) {
       this.logger.error(`Error creating field ${field.title}:`, error);
+      throw error;
+    }
+  }
+
+  async updateColumn(
+    fieldId: string,
+    field: Pick<NocoFieldDefinition, 'title'>,
+  ): Promise<NocoFieldMeta> {
+    try {
+      const response = await this.httpClient.patch(
+        `${META_BASE_PATH(this.baseId)}/fields/${fieldId}`,
+        field,
+      );
+      return response.data as NocoFieldMeta;
+    } catch (error) {
+      this.logger.error(`Error updating field ${fieldId}:`, error);
+      throw error;
+    }
+  }
+
+  async linkRecord(
+    tableId: string,
+    fieldId: string,
+    recordId: number,
+    targetId: number,
+  ): Promise<void> {
+    await this.enforceRateLimit();
+    try {
+      const response = await this.httpClient.post<{ success: boolean }>(
+        `${DATA_TABLE_PATH(this.baseId, tableId)}/links/${fieldId}/${recordId}`,
+        { id: String(targetId) },
+      );
+      if (response.data.success !== true) {
+        throw new Error(
+          `NocoDB did not confirm link for ${tableId}, record ${recordId}`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Error linking record ${recordId} in ${tableId}:`,
+        error,
+      );
       throw error;
     }
   }

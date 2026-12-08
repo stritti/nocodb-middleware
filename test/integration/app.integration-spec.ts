@@ -6,6 +6,9 @@ import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { NocoDBService } from '../../src/nocodb/nocodb.service';
 import { filterEq } from '../../src/nocodb/nocodb-filter.util';
+import { DatabaseInitializationService } from '../../src/nocodb/database-initialization.service';
+import { ResourceRegistryService } from '../../src/public-read/resource-registry.service';
+import { NocoRecord } from '../../src/nocodb/nocodb.types';
 
 /**
  * Boots the complete middleware (production HTTP pipeline, schema
@@ -68,14 +71,14 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
         table_permissions: ['role_id', 'table_name', 'can_read'],
         api_resources: ['resource_name', 'table_name', 'enabled'],
         api_resource_fields: [
-          'resource_id',
+          'resource',
           'source_field',
           'response_field',
           'normalization',
           'default_json',
         ],
         api_resource_filters: [
-          'resource_id',
+          'resource',
           'query_param',
           'source_field',
           'required',
@@ -91,6 +94,29 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
         expect(meta.fields?.map((f) => f.title)).toEqual(
           expect.arrayContaining(fields),
         );
+      }
+      const resources = (await nocodb.getTableByName('api_resources'))!;
+      for (const [name, inverseTitle] of [
+        ['api_resource_fields', 'field_mappings'],
+        ['api_resource_filters', 'filters'],
+      ]) {
+        const table = (await nocodb.getTableByName(name))!;
+        const meta = await nocodb.getTableMetadata(table.id);
+        expect(
+          meta.fields?.find((field) => field.title === 'resource'),
+        ).toMatchObject({
+          type: 'LinkToAnotherRecord',
+          options: { relation_type: 'bt', related_table_id: resources.id },
+        });
+        expect(
+          meta.fields?.some((field) => field.title === 'resource_id'),
+        ).toBe(false);
+        const parent = await nocodb.getTableMetadata(resources.id);
+        expect(
+          parent.fields?.find((field) => field.title === inverseTitle),
+        ).toMatchObject({
+          options: { relation_type: 'hm', related_table_id: table.id },
+        });
       }
     });
 
@@ -416,7 +442,145 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
     });
   });
 
+  describe('public resource links', () => {
+    const cleanup: { tableId: string; id: number }[] = [];
+
+    async function create(name: string, fields: Record<string, unknown>) {
+      const table = (await nocodb.getTableByName(name))!;
+      const row = await nocodb.create(table.id, fields);
+      cleanup.push({ tableId: table.id, id: Number(row.id) });
+      return row;
+    }
+
+    async function unlinkResource(
+      tableId: string,
+      rowId: number,
+      resourceId: number,
+    ) {
+      const meta = await nocodb.getTableMetadata(tableId);
+      const field = meta.fields!.find((column) => column.title === 'resource')!;
+      const response = await fetch(
+        `${process.env.NOCODB_IT_URL}/api/v3/data/${process.env.NOCODB_IT_BASE_ID}/${tableId}/links/${field.id}/${rowId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'xc-token': process.env.NOCODB_IT_TOKEN!,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ id: String(resourceId) }),
+        },
+      );
+      expect(response.status).toBe(200);
+    }
+
+    afterEach(async () => {
+      for (const row of cleanup.reverse()) {
+        await nocodb.delete(row.tableId, row.id);
+      }
+      cleanup.length = 0;
+    });
+
+    it('migrates numeric resource associations and does not recreate a removed link on restart', async () => {
+      const resource = await create('api_resources', {
+        resource_name: 'legacy-customers',
+        table_name: 'customers',
+        enabled: false,
+      });
+      const rows: { tableId: string; row: NocoRecord }[] = [];
+      for (const name of ['api_resource_fields', 'api_resource_filters']) {
+        const table = (await nocodb.getTableByName(name))!;
+        await nocodb.createColumn(table.id, {
+          title: 'resource_id',
+          type: 'Number',
+        });
+        const row = await create(name, { resource_id: Number(resource.id) });
+        rows.push({ tableId: table.id, row });
+      }
+
+      const initializer = app.get(DatabaseInitializationService);
+      await initializer.onModuleInit();
+      await initializer.onModuleInit();
+      for (const { tableId, row } of rows) {
+        const saved = await nocodb.read(tableId, Number(row.id));
+        expect(saved).toMatchObject({
+          resource_id: null,
+          resource: {
+            id: resource.id,
+            fields: { resource_name: 'legacy-customers' },
+          },
+        });
+        await unlinkResource(tableId, Number(row.id), Number(resource.id));
+      }
+
+      await initializer.onModuleInit();
+      for (const { tableId, row } of rows) {
+        expect(
+          (await nocodb.read(tableId, Number(row.id)))?.resource,
+        ).toBeNull();
+      }
+      const resources = (await nocodb.getTableByName('api_resources'))!;
+      expect(
+        (await nocodb.read(resources.id, Number(resource.id)))?.enabled,
+      ).toBeFalsy();
+    });
+
+    it('serves the selected mapping and required filter through the public HTTP endpoint', async () => {
+      const customer = await create('customers', { name: 'Alice' });
+      const resource = await create('api_resources', {
+        resource_name: 'public-customers',
+        table_name: 'customers',
+        enabled: true,
+      });
+      const field = await create('api_resource_fields', {
+        resource: { id: resource.id },
+        source_field: 'name',
+        response_field: 'label',
+        normalization: 'none',
+      });
+      await create('api_resource_filters', {
+        resource: { id: resource.id },
+        source_field: 'name',
+        query_param: 'name',
+        required: true,
+        allowed_values_json: '["Alice"]',
+      });
+      const roles = (await nocodb.getTableByName('roles'))!;
+      const anonymous = (await nocodb.findOne(
+        roles.id,
+        filterEq('role_name', 'anonymous'),
+      ))!;
+      await create('table_permissions', {
+        role_id: Number(anonymous.id),
+        table_name: 'customers',
+        can_read: true,
+        can_create: false,
+        can_update: false,
+        can_delete: false,
+      });
+
+      await http().get('/api/public/public-customers').expect(400);
+      const response = await http()
+        .get('/api/public/public-customers?name=Alice&page=1&take=1')
+        .expect(200);
+      expect(response.body).toEqual({
+        data: [{ id: Number(customer.id), label: 'Alice' }],
+        meta: { page: 1, take: 1, total: 1, pageCount: 1 },
+      });
+
+      const fields = (await nocodb.getTableByName('api_resource_fields'))!;
+      await unlinkResource(fields.id, Number(field.id), Number(resource.id));
+      await expect(
+        new ResourceRegistryService(nocodb).resolve('public-customers'),
+      ).rejects.toMatchObject({ status: 503 });
+    });
+  });
+
   it('serves unprefixed TREE_INFO while system tables keep MW and anonymous permissions stay explicit', async () => {
+    // Discard the preceding public-resource test's cached registry snapshot.
+    await app.close();
+    app = await startApp();
+    nocodb = app.get(NocoDBService);
+
     const table = await nocodb.createTable('TREE_INFO', 'Tree information', [
       { title: 'Name', type: 'SingleLineText' },
       { title: 'InternalNotes', type: 'SingleLineText' },
@@ -434,7 +598,7 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
       enabled: true,
     });
     await nocodb.create(fields.id, {
-      resource_id: Number(resource.id),
+      resource: { id: resource.id },
       source_field: 'Name',
       response_field: 'name',
       normalization: 'none',

@@ -50,11 +50,23 @@ ohne Tabellenrechte angelegt. Es wird nichts automatisch öffentlich. Die
 Tabellen tragen gegebenenfalls `NOCODB_TABLE_PREFIX`; ihre Pflege erfolgt mit
 administrativen Rechten direkt in NocoDB, nicht über die generische Daten-API.
 
-| Tabelle                | Felder                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `api_resources`        | `resource_name`, `table_name`, `enabled`                                                            |
-| `api_resource_fields`  | `resource_id` (Number), `source_field`, `response_field`, `normalization`, `default_json`           |
-| `api_resource_filters` | `resource_id` (Number), `query_param`, `source_field`, `required` (Checkbox), `allowed_values_json` |
+| Tabelle                | Felder                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| `api_resources`        | `resource_name`, `table_name`, `enabled`, `field_mappings` und `filters` (Rückverknüpfungen)          |
+| `api_resource_fields`  | `resource` (Verknüpfung), `source_field`, `response_field`, `normalization`, `default_json`           |
+| `api_resource_filters` | `resource` (Verknüpfung), `query_param`, `source_field`, `required` (Checkbox), `allowed_values_json` |
+
+In `resource` genau einen Datensatz aus `api_resources` auswählen. NocoDB zeigt
+dessen `resource_name` an; eine ID muss nicht mehr abgeschrieben werden. Die
+Rückverknüpfungen `field_mappings` und `filters` zeigen die zugehörigen Zeilen
+direkt an der Ressource. Diese Beziehungen sind echte 1:n-Verknüpfungen:
+Eine Ressource kann mehrere Mappings und Filter besitzen, jede Konfigurationszeile
+gehört genau einer Ressource. Fehlende oder ungültige Zuordnungen sperren die
+öffentliche Konfiguration (503), statt Felder oder Filter still wegzulassen.
+
+Vorhandene numerische `resource_id`-Zuordnungen werden beim Start automatisch
+übernommen. Details zu Backup, Konflikten und Wiederanlauf stehen im
+[Tabellen-Schema](./database-schema.md#upgrade-der-öffentlichen-ressourcen).
 
 `resource_name` muss `[a-z][a-z0-9-]{0,62}` entsprechen und eindeutig sein.
 `table_name` ist der exakte Titel der Fachtabelle in NocoDB, derselbe Name
@@ -87,10 +99,10 @@ Kein beliebiges `where`, `sort`, `fields`, Tabellenname oder Operator ist erlaub
 Beispiel einer zusätzlichen Ressource, ausschließlich als Dateneingabe:
 
 1. `api_resources`: `resource_name=inventory`, `table_name=inventory`,
-   `enabled=false`. Die tatsächliche numerische ID notieren, etwa `7`.
-2. `api_resource_fields`: `resource_id=7`, `source_field=Name`,
+   `enabled=false`.
+2. `api_resource_fields`: in `resource` die Ressource `inventory` auswählen, `source_field=Name`,
    `response_field=label`, `normalization=none`; `default_json` leer lassen.
-3. Optional `api_resource_filters`: `resource_id=7`, `query_param=category`,
+3. Optional `api_resource_filters`: in `resource` ebenfalls `inventory` auswählen, `query_param=category`,
    `source_field=Category`, `required=false`, `allowed_values_json=["Tools","Plants"]`.
 4. ID der Rolle `anonymous` ermitteln. In `table_permissions` genau eine Zeile
    für diese `role_id` und `table_name=inventory` anlegen: `can_read=true`,

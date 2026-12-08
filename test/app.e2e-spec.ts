@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { AppModule } from './../src/app.module';
 import request from 'supertest';
 import { NocoDBService } from '../src/nocodb/nocodb.service';
+import { NocoFieldDefinition, NocoFieldMeta } from '../src/nocodb/nocodb.types';
 // The examples controller is a demo endpoint and not mounted in AppModule;
 // it is registered here only to exercise validation and sanitization.
 import { ExamplesModule } from '../src/examples/examples.module';
@@ -31,6 +32,7 @@ describe('AppController (e2e)', () => {
   });
 
   beforeEach(async () => {
+    const metadataFields = new Map<string, NocoFieldMeta[]>();
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule, ExamplesModule],
     })
@@ -41,21 +43,52 @@ describe('AppController (e2e)', () => {
         getTableByName: jest.fn((name: string) =>
           Promise.resolve({ id: `id_${name}`, title: name }),
         ),
-        getTableMetadata: jest.fn().mockResolvedValue({
-          columns: [
-            { column_name: 'user' },
-            { column_name: 'role' },
-            { column_name: 'username' },
-            { column_name: 'email' },
-            { column_name: 'password_hash' },
-            { column_name: 'is_active' },
-            { column_name: 'role_name' },
-            { column_name: 'description' },
-            { column_name: 'is_system_role' },
-          ],
-        }),
+        getTableMetadata: jest.fn((tableId: string) =>
+          Promise.resolve({
+            columns: [
+              { column_name: 'user' },
+              { column_name: 'role' },
+              { column_name: 'username' },
+              { column_name: 'email' },
+              { column_name: 'password_hash' },
+              { column_name: 'is_active' },
+              { column_name: 'role_name' },
+              { column_name: 'description' },
+              { column_name: 'is_system_role' },
+            ],
+            fields: metadataFields.get(tableId) ?? [],
+          }),
+        ),
         createTable: jest.fn().mockResolvedValue({ id: 'new-table-id' }),
-        createColumn: jest.fn().mockResolvedValue({ id: 'new-column-id' }),
+        createColumn: jest.fn((tableId: string, field: NocoFieldDefinition) => {
+          const id = `id_${tableId}_${field.title}`;
+          const relatedTableId = field.options?.related_table_id;
+
+          if (
+            field.type === 'LinkToAnotherRecord' &&
+            field.options?.relation_type === 'hm' &&
+            typeof relatedTableId === 'string'
+          ) {
+            metadataFields.set(tableId, [
+              ...(metadataFields.get(tableId) ?? []),
+              { id, ...field },
+            ]);
+            metadataFields.set(relatedTableId, [
+              ...(metadataFields.get(relatedTableId) ?? []),
+              {
+                id: `${id}_resource`,
+                title: 'resource',
+                type: 'LinkToAnotherRecord',
+                options: {
+                  relation_type: 'bt',
+                  related_table_id: tableId,
+                },
+              },
+            ]);
+          }
+
+          return Promise.resolve({ id });
+        }),
         list: jest.fn().mockResolvedValue({ list: [{ id: 1 }] }),
         listAll: jest.fn().mockResolvedValue([]),
         findOne: jest.fn().mockResolvedValue(null),

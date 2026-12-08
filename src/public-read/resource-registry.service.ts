@@ -11,6 +11,10 @@ import { isValidTableName } from '../common/validation/table-name';
 import { SYSTEM_TABLE_NAMES } from '../common/system-table-names';
 import { filterEq } from '../nocodb/nocodb-filter.util';
 import { parseCheckbox } from '../common/utils/nocodb-utils';
+import {
+  configurationId,
+  linkedResourceId,
+} from '../nocodb/resource-relation.util';
 
 export interface ResourceField {
   source: string;
@@ -96,18 +100,6 @@ export class ResourceRegistryService {
     return value;
   }
 
-  private numericId(value: unknown): number {
-    if (
-      (typeof value !== 'number' && typeof value !== 'string') ||
-      !/^[1-9]\d*$/.test(String(value))
-    )
-      throw new Error('Invalid configuration relation');
-    const number = Number(value);
-    if (!Number.isSafeInteger(number))
-      throw new Error('Invalid configuration relation');
-    return number;
-  }
-
   private key(value: unknown, reserved: string[]): string {
     const key = this.text(value);
     if (!KEY.test(key) || UNSAFE_KEYS.has(key) || reserved.includes(key))
@@ -129,7 +121,7 @@ export class ResourceRegistryService {
     const ids = new Set<number>();
     const names = new Set<string>();
     for (const definition of definitions) {
-      const id = this.numericId(definition.id);
+      const id = configurationId(definition.id);
       const name = this.text(definition.resource_name);
       if (
         ids.has(id) ||
@@ -144,8 +136,14 @@ export class ResourceRegistryService {
     for (const rows of [fieldRows, filterRows]) {
       const rowIds = new Set<number>();
       for (const row of rows) {
-        const id = this.numericId(row.id);
-        if (rowIds.has(id) || !ids.has(this.numericId(row.resource_id)))
+        const id = configurationId(row.id);
+        const resourceId = linkedResourceId(row.resource);
+        if (
+          rowIds.has(id) ||
+          !ids.has(resourceId) ||
+          (row.resource_id != null &&
+            configurationId(row.resource_id) !== resourceId)
+        )
           throw new Error('Invalid resource relation');
         rowIds.add(id);
       }
@@ -175,7 +173,9 @@ export class ResourceRegistryService {
         return source;
       };
       const fields: ResourceField[] = fieldRows
-        .filter((row) => Number(row.resource_id) === Number(definition.id))
+        .filter(
+          (row) => linkedResourceId(row.resource) === Number(definition.id),
+        )
         .map((row) => {
           if (
             row.normalization !== 'none' &&
@@ -197,7 +197,9 @@ export class ResourceRegistryService {
       )
         throw new Error('Invalid field mapping');
       const filters: ResourceFilter[] = filterRows
-        .filter((row) => Number(row.resource_id) === Number(definition.id))
+        .filter(
+          (row) => linkedResourceId(row.resource) === Number(definition.id),
+        )
         .map((row) => {
           const source = sourceField(row.source_field);
           const values = this.json(row.allowed_values_json);

@@ -1,9 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { NocoDBService } from './nocodb.service';
 import { SYSTEM_TABLE_NAMES } from '../common/system-table-names';
-import { NocoFieldDefinition } from './nocodb.types';
+import { NocoFieldDefinition, NocoFieldMeta } from './nocodb.types';
 import { andFilters, filterEq } from './nocodb-filter.util';
 import { extractNumericId } from '../common/utils/nocodb-utils';
+import { configurationId, linkedResourceId } from './resource-relation.util';
 
 /**
  * Field of a system table. The NocoDB v3 Data API keys record values by the
@@ -19,7 +20,7 @@ interface TableDefinition {
 }
 
 /**
- * Relations are stored as numeric id fields (`user_id`, `role_id`). NocoDB v3
+ * Auth relations use numeric id fields (`user_id`, `role_id`). NocoDB v3
  * cannot filter link fields by the id of the linked record, which the
  * permission lookups depend on.
  */
@@ -79,7 +80,6 @@ export const SYSTEM_TABLE_DEFINITIONS: readonly TableDefinition[] = [
     tableName: SYSTEM_TABLE_NAMES.API_RESOURCE_FIELDS,
     title: 'API Resource Fields',
     fields: [
-      { title: 'resource_id', type: 'Number' },
       { title: 'source_field', type: 'SingleLineText' },
       { title: 'response_field', type: 'SingleLineText' },
       { title: 'normalization', type: 'SingleLineText' },
@@ -90,7 +90,6 @@ export const SYSTEM_TABLE_DEFINITIONS: readonly TableDefinition[] = [
     tableName: SYSTEM_TABLE_NAMES.API_RESOURCE_FILTERS,
     title: 'API Resource Filters',
     fields: [
-      { title: 'resource_id', type: 'Number' },
       { title: 'query_param', type: 'SingleLineText' },
       { title: 'source_field', type: 'SingleLineText' },
       { title: 'required', type: 'Checkbox' },
@@ -135,7 +134,154 @@ export class DatabaseInitializationService implements OnModuleInit {
       }
     }
 
+    await this.ensureResourceLinks();
     await this.seedDefaultPermissions();
+  }
+
+  private async ensureResourceLinks(): Promise<void> {
+    const resources = await this.nocoDBService.getTableByName(
+      SYSTEM_TABLE_NAMES.API_RESOURCES,
+    );
+    if (!resources) throw new Error('Missing api_resources table');
+    const resourceIds = new Set(
+      (await this.nocoDBService.listAll(resources.id)).map((row) =>
+        configurationId(row.id),
+      ),
+    );
+    const migrations: {
+      tableId: string;
+      fieldId: string;
+      rowId: number;
+      resourceId: number;
+      needsLink: boolean;
+    }[] = [];
+
+    for (const [tableName, inverseTitle] of [
+      [SYSTEM_TABLE_NAMES.API_RESOURCE_FIELDS, 'field_mappings'],
+      [SYSTEM_TABLE_NAMES.API_RESOURCE_FILTERS, 'filters'],
+    ]) {
+      const table = await this.nocoDBService.getTableByName(tableName);
+      if (!table)
+        throw new Error(`Missing resource configuration table ${tableName}`);
+      const isRelation = (field: NocoFieldMeta, type: string, target: string) =>
+        field.type === 'LinkToAnotherRecord' &&
+        field.options?.relation_type === type &&
+        field.options?.related_table_id === target;
+      const parent = await this.nocoDBService.getTableMetadata(resources.id);
+      let child = await this.nocoDBService.getTableMetadata(table.id);
+      const inverse = parent.fields?.find(
+        (field) => field.title === inverseTitle,
+      );
+      const namedResource = child.fields?.find(
+        (field) => field.title === 'resource',
+      );
+      if (
+        (inverse && !isRelation(inverse, 'hm', table.id)) ||
+        (namedResource && !isRelation(namedResource, 'bt', resources.id))
+      ) {
+        throw new Error(`Incompatible resource relation in ${tableName}`);
+      }
+      if (!inverse) {
+        if (
+          child.fields?.some((field) => isRelation(field, 'bt', resources.id))
+        ) {
+          throw new Error(
+            `Resource relation in ${tableName} has no matching inverse`,
+          );
+        }
+        // v3 creates belongs-to fields through the inverse has-many relation.
+        await this.nocoDBService.createColumn(resources.id, {
+          title: inverseTitle,
+          type: 'LinkToAnotherRecord',
+          options: { relation_type: 'hm', related_table_id: table.id },
+        });
+        child = await this.nocoDBService.getTableMetadata(table.id);
+      }
+      const links = (child.fields ?? []).filter((field) =>
+        isRelation(field, 'bt', resources.id),
+      );
+      if (links.length !== 1) {
+        throw new Error(
+          `Expected exactly one resource relation in ${tableName}`,
+        );
+      }
+      if (links[0].title !== 'resource') {
+        await this.nocoDBService.updateColumn(links[0].id, {
+          title: 'resource',
+        });
+      }
+
+      for (const row of await this.nocoDBService.listAll(table.id)) {
+        const linkedId =
+          row.resource == null ? undefined : linkedResourceId(row.resource);
+        const legacyId =
+          row.resource_id == null
+            ? undefined
+            : configurationId(row.resource_id);
+        if (
+          (linkedId !== undefined && !resourceIds.has(linkedId)) ||
+          (legacyId !== undefined && !resourceIds.has(legacyId)) ||
+          (linkedId !== undefined &&
+            legacyId !== undefined &&
+            linkedId !== legacyId)
+        ) {
+          throw new Error(
+            `Invalid or conflicting resource association in ${tableName}, row ${row.id}`,
+          );
+        }
+        if (legacyId !== undefined) {
+          migrations.push({
+            tableId: table.id,
+            fieldId: links[0].id,
+            rowId: configurationId(row.id),
+            resourceId: legacyId,
+            needsLink: linkedId === undefined,
+          });
+        }
+      }
+    }
+
+    // Validate both tables first. Link before clearing the retired ID, so an
+    // interrupted migration can resume without losing the original association.
+    for (const migration of migrations) {
+      if (migration.needsLink) {
+        await this.nocoDBService.linkRecord(
+          migration.tableId,
+          migration.fieldId,
+          migration.rowId,
+          migration.resourceId,
+        );
+        const linked = await this.nocoDBService.read(
+          migration.tableId,
+          migration.rowId,
+        );
+        if (linkedResourceId(linked?.resource) !== migration.resourceId) {
+          throw new Error(
+            `Resource link was not persisted for ${migration.tableId}, row ${migration.rowId}`,
+          );
+        }
+      }
+      const row = await this.nocoDBService.update(
+        migration.tableId,
+        migration.rowId,
+        {
+          resource_id: null,
+        },
+      );
+      if (
+        linkedResourceId(row.resource) !== migration.resourceId ||
+        row.resource_id != null
+      ) {
+        throw new Error(
+          `Resource migration was not persisted for ${migration.tableId}, row ${migration.rowId}`,
+        );
+      }
+    }
+    if (migrations.length) {
+      this.logger.log(
+        `Migrated ${migrations.length} public resource associations to links`,
+      );
+    }
   }
 
   private async ensureTableExists(

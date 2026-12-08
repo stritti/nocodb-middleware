@@ -67,7 +67,7 @@ const initialRecords: Record<string, NocoRecord[]> = {
     ...['Name', 'Abstract', 'Description', 'Picture'].map(
       (source_field, index) => ({
         id: index + 1,
-        resource_id: 1,
+        resource: { id: 1, fields: { resource_name: 'tree-info' } },
         source_field,
         response_field:
           source_field.charAt(0).toLowerCase() + source_field.slice(1),
@@ -77,14 +77,14 @@ const initialRecords: Record<string, NocoRecord[]> = {
     ),
     {
       id: 5,
-      resource_id: 2,
+      resource: { id: 2, fields: { resource_name: 'locations' } },
       source_field: 'Name',
       response_field: 'name',
       normalization: 'none',
     },
     {
       id: 6,
-      resource_id: 2,
+      resource: { id: 2, fields: { resource_name: 'locations' } },
       source_field: 'GeoLocation',
       response_field: 'geoLocation',
       normalization: 'none',
@@ -92,7 +92,7 @@ const initialRecords: Record<string, NocoRecord[]> = {
     ...['Name', 'Type', 'Logo', 'Website', 'Description'].map(
       (source_field, index) => ({
         id: index + 7,
-        resource_id: 3,
+        resource: { id: 3, fields: { resource_name: 'partner-sponsors' } },
         source_field,
         response_field:
           source_field.charAt(0).toLowerCase() + source_field.slice(1),
@@ -101,7 +101,7 @@ const initialRecords: Record<string, NocoRecord[]> = {
     ),
     {
       id: 12,
-      resource_id: 4,
+      resource: { id: 4, fields: { resource_name: 'inventory' } },
       source_field: 'Name',
       response_field: 'label',
       normalization: 'none',
@@ -110,7 +110,7 @@ const initialRecords: Record<string, NocoRecord[]> = {
   api_resource_filters: [
     {
       id: 1,
-      resource_id: 3,
+      resource: { id: 3, fields: { resource_name: 'partner-sponsors' } },
       query_param: 'type',
       source_field: 'Type',
       required: true,
@@ -253,7 +253,7 @@ describe('Public application reads (HTTP)', () => {
       records.inventory[0].Category = category;
       records.api_resource_filters.push({
         id: 2,
-        resource_id: 4,
+        resource: { id: 4, fields: { resource_name: 'inventory' } },
         query_param: 'category',
         source_field: 'Category',
         required: true,
@@ -592,7 +592,7 @@ describe('Public application reads (HTTP)', () => {
     },
   );
 
-  it.each([
+  it.each<[string, unknown]>([
     ['response_field', 'id'],
     ['response_field', '__proto__'],
     ['response_field', 'constructor'],
@@ -600,7 +600,7 @@ describe('Public application reads (HTTP)', () => {
     ['source_field', 'Missing'],
     ['normalization', 'eval'],
     ['default_json', '{broken'],
-    ['resource_id', 999],
+    ['resource', { id: 999 }],
   ])('rejects invalid field configuration %s=%s', async (key, value) => {
     records.api_resource_fields[11][key] = value;
     await request(app.getHttpServer()).get('/api/public/inventory').expect(503);
@@ -616,7 +616,7 @@ describe('Public application reads (HTTP)', () => {
     await request(app.getHttpServer()).get('/api/public/inventory').expect(503);
     records.api_resources.pop();
     records.api_resource_fields = records.api_resource_fields.filter(
-      (row) => row.resource_id !== 4,
+      (row) => row.id !== 12,
     );
     await request(app.getHttpServer()).get('/api/public/inventory').expect(503);
   });
