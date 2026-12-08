@@ -8,6 +8,8 @@ Ohne diese Tabellen funktionieren RBAC, Rollen-Zuweisungen und der Bootstrap-Pro
 Die Tabellen und ihre Felder legt `DatabaseInitializationService` beim Start vollständig über die NocoDB v3 Meta API an. Manuelle Schritte für die Schemaanlage sind nicht nötig. Die Initialisierung ist idempotent: Fehlende Tabellen, Felder und Ressourcen-Verknüpfungen werden ergänzt; bestehende numerische Ressourcen-Zuordnungen werden wie unten beschrieben migriert.
 
 Geprüft gegen **NocoDB 0.301.3** (siehe `docker-compose.yml` und den CI-Job „Integration").
+Die Ressourcen-Initialisierung unterstützt außerdem die Relationsmetadaten
+`om`/`mo` von NocoDB 2026.11.0 neben den bisherigen `hm`/`bt`-Relationen.
 
 ## Überblick
 
@@ -98,8 +100,15 @@ api_resources (1) ←── (n) api_resource_filters.resource
 In beiden Konfigurationstabellen wird `resource` über die NocoDB-Auswahl
 gesetzt; der Anzeigename ist `api_resources.resource_name`. Die Ressource
 besitzt die Rückverknüpfungen `field_mappings` und `filters` (ebenfalls
-LinkToAnotherRecord). NocoDB legt die zugrunde liegenden Fremdschlüsselfelder
-selbst an; diese nicht manuell pflegen.
+LinkToAnotherRecord). NocoDB verwaltet die zugrunde liegenden
+Verknüpfungsdaten selbst; diese nicht manuell pflegen.
+
+NocoDB 2026.11.0 kann diese 1:n-Beziehungen als `om`/`mo` über eine
+Zwischentabelle statt als `hm`/`bt` über einen Fremdschlüssel speichern.
+Die Initialisierung erkennt beide Varianten, prüft weiterhin Zieltabellen
+und Eindeutigkeit und verwendet dieselbe Links API. Nach einem damit
+zusammenhängenden Startabbruch kann die Middleware nach dem Update erneut
+gestartet werden; bereits angelegte Verknüpfungen müssen nicht gelöscht werden.
 
 Die Registry liest die ID aus dem einzelnen verknüpften Datensatz
 (`resource.id`) und ordnet die vollständig geladenen Konfigurationszeilen

@@ -163,9 +163,15 @@ export class DatabaseInitializationService implements OnModuleInit {
       const table = await this.nocoDBService.getTableByName(tableName);
       if (!table)
         throw new Error(`Missing resource configuration table ${tableName}`);
-      const isRelation = (field: NocoFieldMeta, type: string, target: string) =>
+      const isRelation = (
+        field: NocoFieldMeta,
+        type: 'hm' | 'bt',
+        target: string,
+      ) =>
         field.type === 'LinkToAnotherRecord' &&
-        field.options?.relation_type === type &&
+        // NocoDB 2026.11 uses om/mo for junction-backed 1:n relations.
+        (field.options?.relation_type === type ||
+          field.options?.relation_type === (type === 'hm' ? 'om' : 'mo')) &&
         field.options?.related_table_id === target;
       const parent = await this.nocoDBService.getTableMetadata(resources.id);
       let child = await this.nocoDBService.getTableMetadata(table.id);

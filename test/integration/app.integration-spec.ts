@@ -106,7 +106,10 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
           meta.fields?.find((field) => field.title === 'resource'),
         ).toMatchObject({
           type: 'LinkToAnotherRecord',
-          options: { relation_type: 'bt', related_table_id: resources.id },
+          options: {
+            relation_type: expect.stringMatching(/^(bt|mo)$/),
+            related_table_id: resources.id,
+          },
         });
         expect(
           meta.fields?.some((field) => field.title === 'resource_id'),
@@ -115,7 +118,10 @@ describe('Middleware against NocoDB v3 (full stack)', () => {
         expect(
           parent.fields?.find((field) => field.title === inverseTitle),
         ).toMatchObject({
-          options: { relation_type: 'hm', related_table_id: table.id },
+          options: {
+            relation_type: expect.stringMatching(/^(hm|om)$/),
+            related_table_id: table.id,
+          },
         });
       }
     });
