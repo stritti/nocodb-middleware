@@ -4,6 +4,14 @@
 
 - configure JWT algorithms for external provider RSA/EC support ([#203](https://github.com/stritti/nocodb-middleware/issues/203)) ([3e5d0ba](https://github.com/stritti/nocodb-middleware/commit/3e5d0badd7141f530ddfad4492c1706856fdd0db))
 
+## [1.1.2](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v1.1.1...nocodb-middleware-v1.1.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** bump express-rate-limit ([#430](https://github.com/stritti/nocodb-middleware/issues/430)) ([8da992a](https://github.com/stritti/nocodb-middleware/commit/8da992ac5c86197303d15dfcc4883e8fa24fe969))
+* **deps:** bump helmet from 8.3.0 to 9.0.0 ([#434](https://github.com/stritti/nocodb-middleware/issues/434)) ([a80deac](https://github.com/stritti/nocodb-middleware/commit/a80deac9d8de2825180b09b9bfdfa827b615e5b6))
+
 ## [1.1.1](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v1.1.0...nocodb-middleware-v1.1.1) (2026-12-08)
 
 
