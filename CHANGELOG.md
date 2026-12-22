@@ -4,6 +4,15 @@
 
 - configure JWT algorithms for external provider RSA/EC support ([#203](https://github.com/stritti/nocodb-middleware/issues/203)) ([3e5d0ba](https://github.com/stritti/nocodb-middleware/commit/3e5d0badd7141f530ddfad4492c1706856fdd0db))
 
+## [1.1.3](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v1.1.2...nocodb-middleware-v1.1.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** bump sanitize-html ([#443](https://github.com/stritti/nocodb-middleware/issues/443)) ([4c8a9ea](https://github.com/stritti/nocodb-middleware/commit/4c8a9ea56ab28f3c33c2d7f13db8866eb7179d2e))
+* **deps:** bump the nestjs group with 4 updates ([#441](https://github.com/stritti/nocodb-middleware/issues/441)) ([5d4b53e](https://github.com/stritti/nocodb-middleware/commit/5d4b53ecbd61c903a6af8043828a85de0c1dfc06))
+* **deps:** bump the opentelemetry group with 5 updates ([#442](https://github.com/stritti/nocodb-middleware/issues/442)) ([444f14a](https://github.com/stritti/nocodb-middleware/commit/444f14a6676a0491c9918661053994009eef1ef6))
+
 ## [1.1.2](https://github.com/stritti/nocodb-middleware/compare/nocodb-middleware-v1.1.1...nocodb-middleware-v1.1.2) (2026-12-14)
 
 
