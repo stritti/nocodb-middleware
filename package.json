@@ -84,7 +84,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.1",
     "jest": "^30.5.2",
-    "js-yaml": "^5.6.0",
+    "js-yaml": "^5.6.1",
     "jsonwebtoken": "^9.0.3",
     "markdownlint-cli": "^0.50.1",
     "pino-pretty": "^13.2.0",
